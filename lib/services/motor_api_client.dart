@@ -15,7 +15,7 @@ class MotorApiClient {
         sessionId = sessionId ?? _generateSessionId();
 
   static String _defaultBaseUrl() {
-    return 'http://192.168.1.6:8080';
+    return 'https://smart-motor-assistant.onrender.com';
   }
 
   static String _generateSessionId() {
@@ -74,7 +74,7 @@ class MotorApiClient {
           headers: _headers({'Content-Type': 'application/json; charset=utf-8'}),
           body: jsonEncode(payload),
         )
-        .timeout(const Duration(seconds: 10));
+        .timeout(const Duration(seconds: 25));
 
     if (response.statusCode == 200) {
       final decoded = jsonDecode(utf8.decode(response.bodyBytes));
@@ -471,7 +471,7 @@ class MotorApiClient {
               'voice_id': 'pNInz6obpgDQGcFmaJgB',
             }),
           )
-          .timeout(const Duration(seconds: 12));
+          .timeout(const Duration(seconds: 25));
 
       if (response.statusCode == 200 && response.bodyBytes.isNotEmpty) {
         return response.bodyBytes;
@@ -540,7 +540,7 @@ class MotorApiClient {
               'language': language,
             }),
           )
-          .timeout(const Duration(seconds: 10));
+          .timeout(const Duration(seconds: 25));
       if (response.statusCode == 200) {
         return Map<String, dynamic>.from(
           jsonDecode(utf8.decode(response.bodyBytes)),
@@ -568,5 +568,27 @@ class MotorApiClient {
     } catch (_) {
       return null;
     }
+  }
+
+  /// If localhost:8080 is unreachable (e.g., physical phone over Wi-Fi),
+  /// probe LAN/emulator local host alternatives so local commands still work.
+  Future<bool> tryAutoDiscoverLocalHost() async {
+    final candidates = <String>[
+      if (_baseUrl != 'http://localhost:8080') 'http://localhost:8080',
+      if (_baseUrl != 'http://192.168.1.6:8080') 'http://192.168.1.6:8080',
+      if (_baseUrl != 'http://10.0.2.2:8080') 'http://10.0.2.2:8080',
+    ];
+    for (final candidate in candidates) {
+      try {
+        final uri = Uri.parse('$candidate/health');
+        final res =
+            await http.get(uri).timeout(const Duration(milliseconds: 1200));
+        if (res.statusCode == 200) {
+          _baseUrl = candidate;
+          return true;
+        }
+      } catch (_) {}
+    }
+    return false;
   }
 }

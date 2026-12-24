@@ -96,49 +96,71 @@ class _MotorVideoStageState extends State<MotorVideoStage> {
     MotorVisualPhase.stopping: 'assets/videos/farmer_stops-6c9743.mp4',
   };
 
-  final Map<MotorVisualPhase, VideoPlayerController> _controllers = {};
-  final Map<MotorVisualPhase, bool> _ready = {};
+  VideoPlayerController? _controller;
+  MotorVisualPhase? _loadedPhase;
+  bool _isReady = false;
   bool _completionFiredForCurrentPhase = false;
+  int _loadGeneration = 0;
 
   @override
   void initState() {
     super.initState();
-    _initAllVideos();
+    _loadPhase(widget.phase);
   }
 
-  Future<void> _initAllVideos() async {
-    for (final entry in _assetPaths.entries) {
-      final phase = entry.key;
-      final controller = VideoPlayerController.asset(entry.value);
-      _controllers[phase] = controller;
-      _ready[phase] = false;
+  Future<void> _loadPhase(MotorVisualPhase phase) async {
+    final gen = ++_loadGeneration;
+    _completionFiredForCurrentPhase = false;
 
-      try {
-        await controller.initialize();
-        await controller.setVolume(0.0);
-        final shouldLoop =
-            phase == MotorVisualPhase.off || phase == MotorVisualPhase.running;
-        await controller.setLooping(shouldLoop);
+    final old = _controller;
+    _controller = null;
+    _loadedPhase = null;
+    if (mounted) {
+      setState(() => _isReady = false);
+    }
+    await old?.dispose();
+    if (!mounted || gen != _loadGeneration) return;
 
-        if (!shouldLoop) {
-          controller.addListener(() => _checkTransitionEnd(phase, controller));
-        }
+    final asset = _assetPaths[phase]!;
+    final controller = VideoPlayerController.asset(
+      asset,
+      videoPlayerOptions: VideoPlayerOptions(mixWithOthers: true),
+    );
+    _controller = controller;
+    _loadedPhase = phase;
 
-        if (!mounted) return;
-        setState(() {
-          _ready[phase] = true;
+    try {
+      await controller.initialize();
+      if (!mounted || gen != _loadGeneration) {
+        await controller.dispose();
+        return;
+      }
+      await controller.setVolume(0.0);
+      final shouldLoop =
+          phase == MotorVisualPhase.off || phase == MotorVisualPhase.running;
+      await controller.setLooping(shouldLoop);
+
+      if (!shouldLoop) {
+        controller.addListener(() => _checkTransitionEnd(phase, controller));
+        Future.delayed(const Duration(seconds: 6), () {
+          if (!mounted || gen != _loadGeneration) return;
+          if (!_completionFiredForCurrentPhase && widget.phase == phase) {
+            _completionFiredForCurrentPhase = true;
+            widget.onTransitionComplete?.call(phase);
+          }
         });
+      }
 
-        if (phase == widget.phase) {
-          await controller.seekTo(Duration.zero);
-          await controller.play();
-        }
-      } catch (_) {
-        if (mounted) {
-          setState(() {
-            _ready[phase] = false;
-          });
-        }
+      await controller.seekTo(Duration.zero);
+      await controller.play();
+      if (!mounted || gen != _loadGeneration) return;
+      setState(() => _isReady = true);
+    } catch (_) {
+      if (!mounted || gen != _loadGeneration) return;
+      setState(() => _isReady = false);
+      if (phase == MotorVisualPhase.starting ||
+          phase == MotorVisualPhase.stopping) {
+        widget.onTransitionComplete?.call(phase);
       }
     }
   }
@@ -147,12 +169,16 @@ class _MotorVideoStageState extends State<MotorVideoStage> {
     MotorVisualPhase phase,
     VideoPlayerController controller,
   ) {
-    if (!mounted || widget.phase != phase || _completionFiredForCurrentPhase) {
+    if (!mounted ||
+        _loadedPhase != phase ||
+        widget.phase != phase ||
+        _completionFiredForCurrentPhase) {
       return;
     }
     final value = controller.value;
     if (!value.isInitialized || value.duration == Duration.zero) return;
-    if (!value.isPlaying && value.position >= value.duration - const Duration(milliseconds: 120)) {
+    if (!value.isPlaying &&
+        value.position >= value.duration - const Duration(milliseconds: 150)) {
       _completionFiredForCurrentPhase = true;
       widget.onTransitionComplete?.call(phase);
     }
@@ -162,38 +188,21 @@ class _MotorVideoStageState extends State<MotorVideoStage> {
   void didUpdateWidget(covariant MotorVideoStage oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.phase != widget.phase) {
-      _completionFiredForCurrentPhase = false;
-      _activatePhase(widget.phase);
-    }
-  }
-
-  Future<void> _activatePhase(MotorVisualPhase activePhase) async {
-    for (final entry in _controllers.entries) {
-      final phase = entry.key;
-      final controller = entry.value;
-      if (_ready[phase] != true) continue;
-
-      if (phase == activePhase) {
-        await controller.seekTo(Duration.zero);
-        await controller.play();
-      } else {
-        await controller.pause();
-      }
+      _loadPhase(widget.phase);
     }
   }
 
   @override
   void dispose() {
-    for (final controller in _controllers.values) {
-      controller.dispose();
-    }
+    _loadGeneration++;
+    _controller?.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    final activeController = _controllers[widget.phase];
-    final isActiveReady = _ready[widget.phase] == true && activeController != null;
+    final controller = _controller;
+    final showVideo = _isReady && controller != null;
 
     return AspectRatio(
       aspectRatio: 16 / 9,
@@ -214,7 +223,7 @@ class _MotorVideoStageState extends State<MotorVideoStage> {
         child: Stack(
           fit: StackFit.expand,
           children: [
-            if (!isActiveReady)
+            if (!showVideo)
               const Center(
                 child: SizedBox(
                   width: 28,
@@ -225,28 +234,23 @@ class _MotorVideoStageState extends State<MotorVideoStage> {
                   ),
                 ),
               ),
-            for (final phase in MotorVisualPhase.values)
-              if (_ready[phase] == true && _controllers[phase] != null)
-                IgnorePointer(
-                  child: AnimatedOpacity(
-                    opacity: widget.phase == phase ? 1.0 : 0.0,
-                    duration: const Duration(milliseconds: 300),
-                    child: SizedBox.expand(
-                      child: FittedBox(
-                        fit: BoxFit.cover,
-                        child: SizedBox(
-                          width: _controllers[phase]!.value.size.width > 0
-                              ? _controllers[phase]!.value.size.width
-                              : 1280,
-                          height: _controllers[phase]!.value.size.height > 0
-                              ? _controllers[phase]!.value.size.height
-                              : 720,
-                          child: VideoPlayer(_controllers[phase]!),
-                        ),
-                      ),
+            if (showVideo)
+              IgnorePointer(
+                child: SizedBox.expand(
+                  child: FittedBox(
+                    fit: BoxFit.cover,
+                    child: SizedBox(
+                      width: controller.value.size.width > 0
+                          ? controller.value.size.width
+                          : 1280,
+                      height: controller.value.size.height > 0
+                          ? controller.value.size.height
+                          : 720,
+                      child: VideoPlayer(controller),
                     ),
                   ),
                 ),
+              ),
           ],
         ),
       ),

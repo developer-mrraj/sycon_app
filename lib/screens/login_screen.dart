@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import '../constants/app_colors.dart';
 import 'main_scaffold.dart';
@@ -9,10 +10,32 @@ class LoginScreen extends StatefulWidget {
   State<LoginScreen> createState() => _LoginScreenState();
 }
 
-class _LoginScreenState extends State<LoginScreen> {
+class _LoginScreenState extends State<LoginScreen>
+    with TickerProviderStateMixin {
   final TextEditingController _identifierController = TextEditingController();
   final TextEditingController _passwordController = TextEditingController();
   bool _obscurePassword = true;
+
+  late final AnimationController _waveController;
+  late final AnimationController _floatController;
+  late final AnimationController _introController;
+
+  @override
+  void initState() {
+    super.initState();
+    _waveController = AnimationController(
+      vsync: this,
+      duration: const Duration(seconds: 6),
+    )..repeat();
+    _floatController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 4200),
+    )..repeat(reverse: true);
+    _introController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 800),
+    )..forward();
+  }
 
   void _loginToDashboard() {
     Navigator.of(context).pushReplacement(
@@ -145,6 +168,9 @@ class _LoginScreenState extends State<LoginScreen> {
 
   @override
   void dispose() {
+    _waveController.dispose();
+    _floatController.dispose();
+    _introController.dispose();
     _identifierController.dispose();
     _passwordController.dispose();
     super.dispose();
@@ -161,15 +187,18 @@ class _LoginScreenState extends State<LoginScreen> {
         child: Stack(
           fit: StackFit.expand,
           children: [
-            // Soft bottom decorative wave anchored to true screen bottom edge
+            // Soft animated bottom decorative wave anchored to true screen bottom edge
             Positioned(
               left: 0,
               right: 0,
               bottom: 0,
               child: IgnorePointer(
-                child: CustomPaint(
-                  size: Size(double.infinity, 76 + bottomInset),
-                  painter: const _BottomWavePainter(),
+                child: AnimatedBuilder(
+                  animation: _waveController,
+                  builder: (_, _) => CustomPaint(
+                    size: Size(double.infinity, 76 + bottomInset),
+                    painter: _BottomWavePainter(phase: _waveController.value),
+                  ),
                 ),
               ),
             ),
@@ -185,120 +214,179 @@ class _LoginScreenState extends State<LoginScreen> {
                     Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        // 1. Top Scenic Farm Hero Header with Curved Wave Cut
+                        // 1. Animated Gradient & Waved Hero Header (no background photo)
                         SizedBox(
-                          height: (screenHeight * 0.35).clamp(240.0, 315.0),
+                          height: (screenHeight * 0.35).clamp(245.0, 315.0),
                           child: Stack(
                             fit: StackFit.expand,
                             children: [
-                              Image.asset(
-                                'assets/images/farm_bg.png',
-                                fit: BoxFit.cover,
-                                alignment: Alignment.bottomCenter,
-                                cacheWidth: 960,
-                                gaplessPlayback: true,
-                              ),
-                              // Bright top scrim so logo & titles sit cleanly over the sky
-                              Container(
+                              const DecoratedBox(
                                 decoration: BoxDecoration(
                                   gradient: LinearGradient(
-                                    begin: Alignment.topCenter,
-                                    end: Alignment.bottomCenter,
-                                    stops: const [0.0, 0.36, 0.62, 0.86, 1.0],
+                                    begin: Alignment.topLeft,
+                                    end: Alignment.bottomRight,
                                     colors: [
-                                      Colors.white.withValues(alpha: 0.96),
-                                      Colors.white.withValues(alpha: 0.88),
-                                      Colors.white.withValues(alpha: 0.56),
-                                      Colors.white.withValues(alpha: 0.08),
-                                      Colors.black.withValues(alpha: 0.06),
+                                      Color(0xFFB91C1C),
+                                      Color(0xFFD91D24),
+                                      Color(0xFF991B1B),
                                     ],
+                                  ),
+                                ),
+                              ),
+                              // Floating translucent circles & rings inside hero header
+                              IgnorePointer(
+                                child: RepaintBoundary(
+                                  child: AnimatedBuilder(
+                                    animation: _floatController,
+                                    builder: (_, _) {
+                                      final t = _floatController.value;
+                                      return Stack(
+                                        children: [
+                                          Positioned(
+                                            left: -24 + t * 14,
+                                            top: 22 + t * 10,
+                                            child: Container(
+                                              width: 110,
+                                              height: 110,
+                                              decoration: BoxDecoration(
+                                                shape: BoxShape.circle,
+                                                color: Colors.white
+                                                    .withValues(alpha: 0.08),
+                                              ),
+                                            ),
+                                          ),
+                                          Positioned(
+                                            right: 18 - t * 12,
+                                            top: 34 - t * 8,
+                                            child: Container(
+                                              width: 66,
+                                              height: 66,
+                                              decoration: BoxDecoration(
+                                                shape: BoxShape.circle,
+                                                border: Border.all(
+                                                  color: Colors.white
+                                                      .withValues(alpha: 0.16),
+                                                  width: 2,
+                                                ),
+                                              ),
+                                            ),
+                                          ),
+                                          Positioned(
+                                            right: 84 + t * 10,
+                                            bottom: 52 + t * 8,
+                                            child: Container(
+                                              width: 26,
+                                              height: 26,
+                                              decoration: BoxDecoration(
+                                                shape: BoxShape.circle,
+                                                color: Colors.white
+                                                    .withValues(alpha: 0.12),
+                                              ),
+                                            ),
+                                          ),
+                                          Positioned(
+                                            left: 56 - t * 8,
+                                            bottom: 62 - t * 6,
+                                            child: Container(
+                                              width: 18,
+                                              height: 18,
+                                              decoration: BoxDecoration(
+                                                shape: BoxShape.circle,
+                                                border: Border.all(
+                                                  color: Colors.white
+                                                      .withValues(alpha: 0.22),
+                                                  width: 1.5,
+                                                ),
+                                              ),
+                                            ),
+                                          ),
+                                        ],
+                                      );
+                                    },
                                   ),
                                 ),
                               ),
                               SafeArea(
                                 bottom: false,
-                                child: Padding(
-                                  padding:
-                                      const EdgeInsets.fromLTRB(20, 18, 20, 0),
-                                  child: Column(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      Container(
-                                        padding: const EdgeInsets.symmetric(
-                                            horizontal: 14, vertical: 7),
-                                        decoration: BoxDecoration(
-                                          color: Colors.white
-                                              .withValues(alpha: 0.98),
-                                          borderRadius:
-                                              BorderRadius.circular(15),
-                                          boxShadow: [
-                                            BoxShadow(
-                                              color: Colors.black
-                                                  .withValues(alpha: 0.12),
-                                              blurRadius: 14,
-                                              offset: const Offset(0, 5),
-                                            ),
-                                          ],
+                                child: FadeTransition(
+                                  opacity: _introController,
+                                  child: Padding(
+                                    padding:
+                                        const EdgeInsets.fromLTRB(20, 18, 20, 0),
+                                    child: Column(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Container(
+                                          padding: const EdgeInsets.symmetric(
+                                              horizontal: 16, vertical: 8),
+                                          decoration: BoxDecoration(
+                                            color: Colors.white,
+                                            borderRadius:
+                                                BorderRadius.circular(16),
+                                            boxShadow: [
+                                              BoxShadow(
+                                                color: Colors.black
+                                                    .withValues(alpha: 0.18),
+                                                blurRadius: 16,
+                                                offset: const Offset(0, 6),
+                                              ),
+                                            ],
+                                          ),
+                                          child: Image.asset(
+                                            'assets/images/sycon-logo.png',
+                                            width: 92,
+                                            fit: BoxFit.contain,
+                                          ),
                                         ),
-                                        child: Image.asset(
-                                          'assets/images/sycon-logo.png',
-                                          width: 88,
-                                          fit: BoxFit.contain,
+                                        const SizedBox(height: 10),
+                                        const Text(
+                                          'SYCON AGRO CONTROLS',
+                                          textAlign: TextAlign.center,
+                                          style: TextStyle(
+                                            fontSize: 15,
+                                            fontWeight: FontWeight.w900,
+                                            letterSpacing: 0.8,
+                                            color: Colors.white,
+                                          ),
                                         ),
-                                      ),
-                                      const SizedBox(height: 8),
-                                      const Text(
-                                        'SYCON AGRO CONTROLS',
-                                        textAlign: TextAlign.center,
-                                        style: TextStyle(
-                                          fontSize: 14.5,
-                                          fontWeight: FontWeight.w900,
-                                          letterSpacing: 0.5,
-                                          color: AppColors.primary,
+                                        const SizedBox(height: 4),
+                                        const Text(
+                                          'Smart Motor Control & Monitoring',
+                                          textAlign: TextAlign.center,
+                                          style: TextStyle(
+                                            fontSize: 13.5,
+                                            fontWeight: FontWeight.w700,
+                                            color: Color(0xFFFFE4E6),
+                                          ),
                                         ),
-                                      ),
-                                      const SizedBox(height: 3),
-                                      const Text(
-                                        'Smart Motor Control\n& Monitoring Application',
-                                        textAlign: TextAlign.center,
-                                        style: TextStyle(
-                                          fontSize: 13.5,
-                                          fontWeight: FontWeight.w800,
-                                          height: 1.22,
-                                          color: Color(0xFF0F172A),
+                                        const SizedBox(height: 3),
+                                        Text(
+                                          'Powering Agriculture, Simplifying Control',
+                                          textAlign: TextAlign.center,
+                                          style: TextStyle(
+                                            fontSize: 11,
+                                            fontWeight: FontWeight.w500,
+                                            color: Colors.white
+                                                .withValues(alpha: 0.85),
+                                          ),
                                         ),
-                                      ),
-                                      const SizedBox(height: 3),
-                                      const Text(
-                                        'Powering Agriculture, Simplifying Control',
-                                        textAlign: TextAlign.center,
-                                        style: TextStyle(
-                                          fontSize: 11,
-                                          fontWeight: FontWeight.w600,
-                                          color: Color(0xFF334155),
-                                        ),
-                                      ),
-                                      const SizedBox(height: 6),
-                                      Container(
-                                        width: 34,
-                                        height: 2.5,
-                                        decoration: BoxDecoration(
-                                          color: AppColors.primary,
-                                          borderRadius:
-                                              BorderRadius.circular(999),
-                                        ),
-                                      ),
-                                    ],
+                                      ],
+                                    ),
                                   ),
                                 ),
                               ),
-                              const Positioned(
+                              Positioned(
                                 left: 0,
                                 right: 0,
                                 bottom: -1,
-                                child: CustomPaint(
-                                  size: Size(double.infinity, 44),
-                                  painter: _HeroWavePainter(),
+                                child: AnimatedBuilder(
+                                  animation: _waveController,
+                                  builder: (_, _) => CustomPaint(
+                                    size: const Size(double.infinity, 48),
+                                    painter: _HeroWavePainter(
+                                      phase: _waveController.value,
+                                    ),
+                                  ),
                                 ),
                               ),
                             ],
@@ -571,70 +659,82 @@ class _LoginScreenState extends State<LoginScreen> {
 }
 
 class _HeroWavePainter extends CustomPainter {
-  const _HeroWavePainter();
+  final double phase;
+  const _HeroWavePainter({this.phase = 0.0});
 
   @override
   void paint(Canvas canvas, Size size) {
     final w = size.width;
     final h = size.height;
+    final p = phase * 2 * math.pi;
 
-    // Back translucent red-coral wave
-    final backWave = Path()
-      ..moveTo(0, h * 0.50)
-      ..cubicTo(w * 0.28, h * 0.86, w * 0.58, h * 0.14, w, h * 0.62)
+    final backWave = Path()..moveTo(0, h);
+    for (double x = 0; x <= w; x += 6) {
+      final y = h * 0.42 + math.sin((x / w) * 2.0 * math.pi + p) * 10;
+      backWave.lineTo(x, y);
+    }
+    backWave
       ..lineTo(w, h)
-      ..lineTo(0, h)
       ..close();
     canvas.drawPath(
       backWave,
-      Paint()..color = const Color(0xFFF87171).withValues(alpha: 0.45),
+      Paint()..color = Colors.white.withValues(alpha: 0.35),
     );
 
-    // Front solid white wave
-    final frontWave = Path()
-      ..moveTo(0, h * 0.62)
-      ..cubicTo(w * 0.30, h * 0.94, w * 0.60, h * 0.26, w, h * 0.70)
+    final frontWave = Path()..moveTo(0, h);
+    for (double x = 0; x <= w; x += 6) {
+      final y = h * 0.60 + math.sin((x / w) * 2.0 * math.pi + p + 1.6) * 8;
+      frontWave.lineTo(x, y);
+    }
+    frontWave
       ..lineTo(w, h)
-      ..lineTo(0, h)
       ..close();
     canvas.drawPath(frontWave, Paint()..color = Colors.white);
   }
 
   @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+  bool shouldRepaint(covariant _HeroWavePainter oldDelegate) =>
+      oldDelegate.phase != phase;
 }
 
 class _BottomWavePainter extends CustomPainter {
-  const _BottomWavePainter();
+  final double phase;
+  const _BottomWavePainter({this.phase = 0.0});
 
   @override
   void paint(Canvas canvas, Size size) {
     final w = size.width;
     final h = size.height;
+    final p = phase * 2 * math.pi;
 
-    final p1 = Path()
-      ..moveTo(0, h)
+    final p1 = Path()..moveTo(0, h);
+    for (double x = 0; x <= w; x += 6) {
+      final y = h * 0.38 + math.sin((x / w) * 1.8 * math.pi + p) * 10;
+      p1.lineTo(x, y);
+    }
+    p1
       ..lineTo(w, h)
-      ..lineTo(w, h * 0.14)
-      ..cubicTo(w * 0.72, h * 0.78, w * 0.32, h * 0.04, 0, h * 0.56)
       ..close();
     canvas.drawPath(
       p1,
       Paint()..color = const Color(0xFFFECACA).withValues(alpha: 0.55),
     );
 
-    final p2 = Path()
-      ..moveTo(0, h)
+    final p2 = Path()..moveTo(0, h);
+    for (double x = 0; x <= w; x += 6) {
+      final y = h * 0.58 + math.sin((x / w) * 2.2 * math.pi + p + 2.0) * 8;
+      p2.lineTo(x, y);
+    }
+    p2
       ..lineTo(w, h)
-      ..lineTo(w, h * 0.42)
-      ..cubicTo(w * 0.76, h * 0.94, w * 0.42, h * 0.28, 0, h * 0.76)
       ..close();
     canvas.drawPath(
       p2,
-      Paint()..color = const Color(0xFFFEE2E2).withValues(alpha: 0.72),
+      Paint()..color = const Color(0xFFFEE2E2).withValues(alpha: 0.78),
     );
   }
 
   @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+  bool shouldRepaint(covariant _BottomWavePainter oldDelegate) =>
+      oldDelegate.phase != phase;
 }

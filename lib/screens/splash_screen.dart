@@ -32,6 +32,7 @@ class _SplashScreenState extends State<SplashScreen>
   late final AnimationController _spinController;
   late final AnimationController _glowController;
   late final AnimationController _particleController;
+  late final AnimationController _waveController;
 
   // Staggered animations matching .animate-in-1 .. .animate-in-5
   static const _entranceCurve = Cubic(0.16, 1.0, 0.3, 1.0);
@@ -75,10 +76,16 @@ class _SplashScreenState extends State<SplashScreen>
       duration: const Duration(milliseconds: 2400),
     )..repeat(reverse: true);
 
-    // Ambient floating particles: 3.5s loop
+    // Ambient floating particles: 4.5s loop
     _particleController = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 3500),
+      duration: const Duration(milliseconds: 4500),
+    )..repeat();
+
+    // Flowing bottom & top waves: 6s continuous loop
+    _waveController = AnimationController(
+      vsync: this,
+      duration: const Duration(seconds: 6),
     )..repeat();
 
     _navTimer = Timer(widget.duration, _goToLogin);
@@ -112,6 +119,7 @@ class _SplashScreenState extends State<SplashScreen>
     _spinController.dispose();
     _glowController.dispose();
     _particleController.dispose();
+    _waveController.dispose();
     super.dispose();
   }
 
@@ -135,105 +143,111 @@ class _SplashScreenState extends State<SplashScreen>
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: Colors.black,
+      backgroundColor: const Color(0xFFFFFBFB),
       body: GestureDetector(
         onTap: _goToLogin,
         behavior: HitTestBehavior.opaque,
         child: Stack(
           fit: StackFit.expand,
           children: [
-            // Scenic agricultural pump background photo (downsampled for instant decode)
-            Image.asset(
-              'assets/images/farm_bg.png',
-              fit: BoxFit.cover,
-              alignment: Alignment.center,
-              cacheWidth: 960,
-              gaplessPlayback: true,
-            ),
-
-            // Gradient overlay matching `.hero-gradient-overlay`
-            Container(
+            // Clean animated light crimson-to-white ambient background (no photo)
+            const DecoratedBox(
               decoration: BoxDecoration(
                 gradient: LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  stops: const [0.0, 0.20, 0.36, 0.50, 0.75, 1.0],
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
                   colors: [
-                    Colors.white.withValues(alpha: 0.92),
-                    Colors.white.withValues(alpha: 0.82),
-                    Colors.white.withValues(alpha: 0.45),
-                    Colors.white.withValues(alpha: 0.05),
-                    Colors.black.withValues(alpha: 0.10),
-                    Colors.black.withValues(alpha: 0.65),
+                    Color(0xFFFFF1F2),
+                    Color(0xFFFFFFFF),
+                    Color(0xFFFFF5F5),
                   ],
+                  stops: [0.0, 0.55, 1.0],
                 ),
               ),
             ),
 
-            // Subtle top sunrise radiance glow (`.ambient-sun-glow`)
+            // Soft radial glow behind the SYCON logo
             const IgnorePointer(
               child: DecoratedBox(
                 decoration: BoxDecoration(
                   gradient: RadialGradient(
-                    center: Alignment(0.0, -0.64),
-                    radius: 0.9,
+                    center: Alignment(0.0, -0.42),
+                    radius: 0.85,
                     colors: [
-                      Color(0x99FFF0D2),
-                      Color(0x40FFDCA0),
-                      Color(0x00FFDCA0),
+                      Color(0x28D91D24),
+                      Color(0x0CD91D24),
+                      Color(0x00D91D24),
                     ],
-                    stops: [0.0, 0.35, 0.70],
+                    stops: [0.0, 0.45, 0.80],
                   ),
                 ),
               ),
             ),
 
-            // 5 Floating sunlight / water-mist particles (isolated repaint boundary)
+            // Animated flowing waves at the bottom
+            Positioned(
+              left: 0,
+              right: 0,
+              bottom: 0,
+              height: 220,
+              child: IgnorePointer(
+                child: RepaintBoundary(
+                  child: AnimatedBuilder(
+                    animation: _waveController,
+                    builder: (_, _) => CustomPaint(
+                      painter: _SplashWavePainter(phase: _waveController.value),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+
+            // Floating decorated orbs, rings & capsules
             RepaintBoundary(
               child: IgnorePointer(
                 child: LayoutBuilder(
                   builder: (context, constraints) {
-                    const specs = <(double, double, double, double)>[
-                      // (leftFrac, topFrac, size, phaseDelayFrac)
-                      (0.62, 0.58, 8.0, 0.2 / 3.5),
-                      (0.54, 0.65, 12.0, 1.1 / 3.5),
-                      (0.70, 0.60, 6.0, 1.8 / 3.5),
-                      (0.48, 0.72, 8.0, 2.3 / 3.5),
-                      (0.65, 0.52, 10.0, 0.7 / 3.5),
+                    const shapes = <(double, double, double, double, bool)>[
+                      // (leftFrac, topFrac, size, phaseDelay, isRing)
+                      (0.12, 0.14, 28.0, 0.05, true),
+                      (0.82, 0.18, 20.0, 0.28, false),
+                      (0.18, 0.46, 16.0, 0.52, false),
+                      (0.86, 0.42, 34.0, 0.72, true),
+                      (0.28, 0.68, 22.0, 0.18, true),
+                      (0.72, 0.64, 14.0, 0.62, false),
+                      (0.50, 0.10, 12.0, 0.85, false),
                     ];
                     return AnimatedBuilder(
                       animation: _particleController,
                       builder: (_, _) {
                         return Stack(
-                          children: specs.map((s) {
-                            final t = (_particleController.value + s.$4) % 1.0;
-                            final dy = -40.0 * t;
-                            final scale = t < 0.5
-                                ? 0.9 + (0.2 * (t / 0.5))
-                                : 1.1 - (0.2 * ((t - 0.5) / 0.5));
-                            final opacity = t < 0.5
-                                ? 0.2 + (0.55 * (t / 0.5))
-                                : 0.75 * (1.0 - ((t - 0.5) / 0.5));
+                          children: shapes.map((s) {
+                            final t =
+                                (_particleController.value + s.$4) * 2 * math.pi;
+                            final dx = math.cos(t) * 10.0;
+                            final dy = math.sin(t) * 16.0;
+                            final scale = 0.92 + 0.12 * math.sin(t);
                             return Positioned(
-                              left: constraints.maxWidth * s.$1,
+                              left: constraints.maxWidth * s.$1 + dx,
                               top: constraints.maxHeight * s.$2 + dy,
-                              child: Opacity(
-                                opacity: opacity.clamp(0.0, 1.0),
-                                child: Transform.scale(
-                                  scale: scale,
-                                  child: Container(
-                                    width: s.$3,
-                                    height: s.$3,
-                                    decoration: const BoxDecoration(
-                                      shape: BoxShape.circle,
-                                      gradient: RadialGradient(
-                                        colors: [
-                                          Color(0xE6FFFFFF),
-                                          Color(0x00FFFFFF),
-                                        ],
-                                        stops: [0.0, 0.70],
-                                      ),
-                                    ),
+                              child: Transform.scale(
+                                scale: scale,
+                                child: Container(
+                                  width: s.$3,
+                                  height: s.$3,
+                                  decoration: BoxDecoration(
+                                    shape: BoxShape.circle,
+                                    color: s.$5
+                                        ? Colors.transparent
+                                        : const Color(0xFFD91D24)
+                                            .withValues(alpha: 0.10),
+                                    border: s.$5
+                                        ? Border.all(
+                                            color: const Color(0xFFD91D24)
+                                                .withValues(alpha: 0.18),
+                                            width: 2.0,
+                                          )
+                                        : null,
                                   ),
                                 ),
                               ),
@@ -487,4 +501,36 @@ class _SpinnerArcPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+}
+
+class _SplashWavePainter extends CustomPainter {
+  final double phase;
+  const _SplashWavePainter({required this.phase});
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final w = size.width;
+    final h = size.height;
+    final p = phase * 2 * math.pi;
+
+    void drawWave(double baseY, double amp, double freq, double offset, Color color) {
+      final path = Path()..moveTo(0, h);
+      for (double x = 0; x <= w; x += 6) {
+        final y = baseY + math.sin((x / w) * freq * math.pi + p + offset) * amp;
+        path.lineTo(x, y);
+      }
+      path
+        ..lineTo(w, h)
+        ..close();
+      canvas.drawPath(path, Paint()..color = color);
+    }
+
+    drawWave(h * 0.34, 16, 2.0, 0.0, const Color(0xFFFECACA).withValues(alpha: 0.45));
+    drawWave(h * 0.48, 14, 2.2, 1.8, const Color(0xFFF87171).withValues(alpha: 0.32));
+    drawWave(h * 0.62, 12, 1.8, 3.4, const Color(0xFFD91D24).withValues(alpha: 0.88));
+  }
+
+  @override
+  bool shouldRepaint(covariant _SplashWavePainter oldDelegate) =>
+      oldDelegate.phase != phase;
 }
