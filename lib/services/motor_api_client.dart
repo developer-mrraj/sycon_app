@@ -15,7 +15,7 @@ class MotorApiClient {
         sessionId = sessionId ?? _generateSessionId();
 
   static String _defaultBaseUrl() {
-    return 'http://192.168.1.6:8080';
+    return 'https://smart-motor-assistant.onrender.com';
   }
 
   static String _generateSessionId() {
