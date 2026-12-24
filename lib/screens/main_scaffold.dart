@@ -7,10 +7,9 @@ import '../models/motor_state.dart' show MotorStateData, AppLanguage;
 import '../providers/motor_provider.dart';
 import '../widgets/app_header.dart';
 import '../widgets/custom_bottom_nav.dart';
-import '../widgets/home_farmer_greeting.dart';
+import '../widgets/floating_chatbot_button.dart';
 import '../widgets/voice_assistant_sheet.dart';
 import 'analytics_screen.dart';
-import 'farmer_assistant_screen.dart';
 import 'home_dashboard_screen.dart';
 import 'login_screen.dart';
 import 'motor_details_screen.dart';
@@ -612,13 +611,6 @@ class _MainScaffoldState extends State<MainScaffold> {
   Widget build(BuildContext context) {
     final provider = context.watch<MotorProvider>();
     _maybeShowSafetyPopup(context, provider);
-    final pendingTab = provider.pendingNavigationTab;
-    if (pendingTab != null) {
-      provider.clearPendingNavigationTab();
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) _selectTab(pendingTab);
-      });
-    }
     final simState = provider.simulatorState;
     final bottomPadding = MediaQuery.of(context).padding.bottom;
 
@@ -660,46 +652,30 @@ class _MainScaffoldState extends State<MainScaffold> {
                 child: IndexedStack(
                   index: _currentTabIndex,
                   children: [
-                    _HomeWithGreeting(
-                      language: provider.currentLanguage,
-                      onOpenAssistant: () {
-                        Navigator.of(context).push(
-                          MaterialPageRoute(
-                            builder: (_) => const FarmerAssistantScreen(),
-                          ),
-                        );
+                    HomeDashboardScreen(
+                      state: motorUiState,
+                      isBackendOnline: provider.isBackendOnline,
+                      nextToggleInSeconds: simState.nextToggleInSeconds,
+                      cycleIntervalSeconds: simState.cycleIntervalSeconds,
+                      electricalState: provider.electricalState,
+                      historyEntries: provider.history,
+                      userTranscript: provider.userTranscript,
+                      assistantReply: provider.assistantReply,
+                      safetyAlertMessage: provider.safetyAlertMessage,
+                      activeSchedulesCount: activeSchedules,
+                      onDismissSafetyAlert: () =>
+                          provider.dismissSafetyAlert(),
+                      onMotorToggle: (targetState) {
+                        final cmd =
+                            targetState ? 'मोटर चालू करा' : 'मोटर बंद करा';
+                        provider.sendCommand(cmd);
                       },
-                      child: HomeDashboardScreen(
-                        state: motorUiState,
-                        isBackendOnline: provider.isBackendOnline,
-                        nextToggleInSeconds: simState.nextToggleInSeconds,
-                        cycleIntervalSeconds: simState.cycleIntervalSeconds,
-                        electricalState: provider.electricalState,
-                        historyEntries: provider.history,
-                        userTranscript: provider.userTranscript,
-                        assistantReply: provider.assistantReply,
-                        safetyAlertMessage: provider.safetyAlertMessage,
-                        activeSchedulesCount: activeSchedules,
-                        onDismissSafetyAlert: () =>
-                            provider.dismissSafetyAlert(),
-                        onMotorToggle: (targetState) {
-                          final cmd =
-                              targetState ? 'मोटर चालू करा' : 'मोटर बंद करा';
-                          provider.sendCommand(cmd);
-                        },
-                        onAutoStartToggle: () => provider.toggleAutoStart(),
-                        onResetFault: () => provider.resetSimulation(),
-                        onQuickQuery: (query) => provider.sendCommand(query),
-                        onNavigateTab: _selectTab,
-                        onOpenDetails: () => _openMotorDetails(context),
-                        onOpenProtection: () => _openProtectionHub(context),
-                        onPowerToggle: () => provider.configureSimulator(
-                          powerStatus: simState.isPowerAvailable
-                              ? 'UNAVAILABLE'
-                              : 'AVAILABLE',
-                          autoCycle: false,
-                        ),
-                      ),
+                      onAutoStartToggle: () => provider.toggleAutoStart(),
+                      onResetFault: () => provider.resetSimulation(),
+                      onQuickQuery: (query) => provider.sendCommand(query),
+                      onNavigateTab: _selectTab,
+                      onOpenDetails: () => _openMotorDetails(context),
+                      onOpenProtection: () => _openProtectionHub(context),
                     ),
                     _visitedTabs.contains(1)
                         ? MotorsScreen(
@@ -809,96 +785,23 @@ class _MainScaffoldState extends State<MainScaffold> {
               ),
             ),
           ),
+
+          // Single Persistent Movable Voice Chatbot Button with spring physics (isolated repaint boundary)
+          Positioned.fill(
+            child: RepaintBoundary(
+              child: MovableFloatingChatbot(
+                isListening: provider.isListening,
+                topInset: MediaQuery.of(context).padding.top + 66,
+                bottomInset: bottomPadding +
+                    CustomBottomNav.barHeight +
+                    CustomBottomNav.domeHeight +
+                    10,
+                onTap: () => _openAssistantSheet(context),
+              ),
+            ),
+          ),
         ],
       ),
-    );
-  }
-}
-
-class _HomeWithGreeting extends StatefulWidget {
-  final AppLanguage language;
-  final VoidCallback onOpenAssistant;
-  final Widget child;
-
-  const _HomeWithGreeting({
-    required this.language,
-    required this.onOpenAssistant,
-    required this.child,
-  });
-
-  @override
-  State<_HomeWithGreeting> createState() => _HomeWithGreetingState();
-}
-
-class _HomeWithGreetingState extends State<_HomeWithGreeting> {
-  bool _dismissed = false;
-  bool _isScrolled = false;
-  bool _isSpeaking = false;
-
-  @override
-  void initState() {
-    super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) => _playWelcomeGreeting());
-  }
-
-  Future<void> _playWelcomeGreeting() async {
-    if (!mounted || _dismissed) return;
-
-    final prov = context.read<MotorProvider>();
-    final langCode = prov.currentLanguage.code;
-    setState(() => _isSpeaking = true);
-    try {
-      final bytes = await prov.getOrFetchGreetingAudio(langCode);
-      if (!mounted || _dismissed) return;
-      if (bytes != null && bytes.isNotEmpty) {
-        await prov.voiceService.playAudioBytes(bytes);
-      } else {
-        final script = HomeFarmerGreeting.spokenScript(prov.currentLanguage);
-        await prov.voiceService.speakReply(script, langCode);
-      }
-    } catch (_) {
-      // Ignore TTS errors on headless/test environments
-    } finally {
-      if (mounted) {
-        setState(() => _isSpeaking = false);
-      }
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return Stack(
-      children: [
-        NotificationListener<ScrollNotification>(
-          onNotification: (notification) {
-            if (notification.metrics.axis == Axis.vertical) {
-              final nextScrolled = notification.metrics.pixels > 40;
-              if (nextScrolled != _isScrolled) {
-                setState(() => _isScrolled = nextScrolled);
-              }
-            }
-            return false;
-          },
-          child: widget.child,
-        ),
-        Positioned(
-          left: 10,
-          bottom: 84,
-          child: HomeFarmerGreeting(
-            language: widget.language,
-            isSpeaking: _isSpeaking,
-            isScrolled: _isScrolled || _dismissed,
-            onTapFarmer: widget.onOpenAssistant,
-            onClose: () {
-              context.read<MotorProvider>().voiceService.stopTts();
-              setState(() {
-                _dismissed = true;
-                _isSpeaking = false;
-              });
-            },
-          ),
-        ),
-      ],
     );
   }
 }

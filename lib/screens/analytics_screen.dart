@@ -5,7 +5,6 @@ import '../constants/app_translations.dart';
 import '../models/analytics_model.dart';
 import '../models/motor_models.dart';
 import '../models/motor_state.dart' show AppLanguage;
-import '../widgets/app_screen_background.dart';
 
 class AnalyticsScreen extends StatefulWidget {
   final SimulatorState simulatorState;
@@ -36,10 +35,6 @@ class AnalyticsScreen extends StatefulWidget {
 }
 
 class _AnalyticsScreenState extends State<AnalyticsScreen> {
-  static const Color _darkBlue = Color(0xFF0D2B52);
-  static const Color _darkBlueDeep = Color(0xFF081D38);
-  static const Color _saffron = Color(0xFFFF6B00);
-
   String _range = 'today';
 
   void _selectRange(String newRange) {
@@ -153,7 +148,8 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
         .reduce((a, b) => a > b ? a : b)
         .clamp(1, 999);
 
-    return AppScreenBackground(
+    return Container(
+      color: AppColors.surface,
       child: RefreshIndicator(
         onRefresh: () async => widget.onRefresh(),
         child: ListView(
@@ -162,47 +158,39 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
           ),
           padding: const EdgeInsets.fromLTRB(14, 12, 14, 160),
           children: [
-            // Dark-Blue Gradient Hero Summary Card
+            // Top Summary Hero Card
             Container(
-              padding: const EdgeInsets.all(16),
+              padding: const EdgeInsets.all(14),
               decoration: BoxDecoration(
-                gradient: const LinearGradient(
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                  colors: [_darkBlue, _darkBlueDeep],
-                ),
-                borderRadius: BorderRadius.circular(22),
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(20),
+                border: Border.all(color: AppColors.borderLight),
                 boxShadow: [
                   BoxShadow(
-                    color: _darkBlue.withValues(alpha: 0.22),
-                    blurRadius: 16,
-                    offset: const Offset(0, 6),
+                    color: AppColors.darkSlate.withValues(alpha: 0.05),
+                    blurRadius: 12,
+                    offset: const Offset(0, 4),
                   ),
                 ],
               ),
               child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Row(
                     children: [
                       Container(
-                        width: 42,
-                        height: 42,
+                        width: 40,
+                        height: 40,
                         decoration: BoxDecoration(
-                          color: Colors.white.withValues(alpha: 0.12),
-                          borderRadius: BorderRadius.circular(13),
-                          border: Border.all(
-                            color: Colors.white.withValues(alpha: 0.16),
-                          ),
+                          color: AppColors.activeGreenSoft,
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(color: const Color(0xFFA7F3D0)),
                         ),
-                        child: Icon(
+                        child: const Icon(
                           Icons.bolt_rounded,
-                          color: sim.isMotorRunning
-                              ? const Color(0xFF4ADE80)
-                              : _saffron,
+                          color: AppColors.activeGreenDark,
                         ),
                       ),
-                      const SizedBox(width: 12),
+                      const SizedBox(width: 10),
                       Expanded(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
@@ -211,24 +199,24 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
                               children: [
                                 const Flexible(
                                   child: Text(
-                                    'Borewell Pump • 5 HP',
+                                    'Main Pump (5.0 HP)',
                                     style: TextStyle(
-                                      fontSize: 15.5,
-                                      fontWeight: FontWeight.w800,
-                                      color: Colors.white,
+                                      fontSize: 14,
+                                      fontWeight: FontWeight.w900,
+                                      color: AppColors.onSurface,
                                     ),
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
                                   ),
                                 ),
-                                const SizedBox(width: 8),
+                                const SizedBox(width: 6),
                                 Container(
                                   padding: const EdgeInsets.symmetric(
-                                      horizontal: 8, vertical: 2.5),
+                                      horizontal: 7, vertical: 2),
                                   decoration: BoxDecoration(
                                     color: sim.isMotorRunning
-                                        ? const Color(0xFF15803D)
-                                        : Colors.white.withValues(alpha: 0.14),
+                                        ? AppColors.activeGreenLight
+                                        : AppColors.surfaceContainer,
                                     borderRadius: BorderRadius.circular(999),
                                   ),
                                   child: Text(
@@ -239,19 +227,20 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
                                       language: widget.language,
                                       fontSize: 9.5,
                                       fontWeight: FontWeight.w800,
-                                      color: Colors.white,
+                                      color: sim.isMotorRunning
+                                          ? AppColors.activeGreenDark
+                                          : AppColors.slateText,
                                     ),
                                   ),
                                 ),
                               ],
                             ),
-                            const SizedBox(height: 2),
                             Text(
                               strings.analyticsBorewellLine,
                               style: AppTextStyles.subtitle(
                                 language: widget.language,
                                 fontSize: 11.5,
-                                color: const Color(0xFFAEC7F7),
+                                color: AppColors.slateText,
                               ),
                             ),
                           ],
@@ -262,14 +251,9 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
                             horizontal: 8, vertical: 3),
                         decoration: BoxDecoration(
                           color: widget.isBackendOnline
-                              ? const Color(0xFF15803D).withValues(alpha: 0.35)
-                              : _saffron.withValues(alpha: 0.25),
+                              ? AppColors.activeGreenSoft
+                              : AppColors.alertAmberLight,
                           borderRadius: BorderRadius.circular(999),
-                          border: Border.all(
-                            color: widget.isBackendOnline
-                                ? const Color(0xFF4ADE80).withValues(alpha: 0.5)
-                                : _saffron.withValues(alpha: 0.6),
-                          ),
                         ),
                         child: Text(
                           widget.isBackendOnline
@@ -279,32 +263,15 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
                             language: widget.language,
                             fontSize: 9.5,
                             fontWeight: FontWeight.w800,
-                            color: Colors.white,
+                            color: widget.isBackendOnline
+                                ? AppColors.activeGreenDark
+                                : AppColors.alertAmberDark,
                           ),
                         ),
                       ),
                     ],
                   ),
-                  const SizedBox(height: 14),
-                  Row(
-                    children: [
-                      _HeroStatChip(
-                        label: strings.liveCurrentLabel,
-                        value: '${currentAmps.toStringAsFixed(1)} A',
-                      ),
-                      const SizedBox(width: 8),
-                      _HeroStatChip(
-                        label: 'Freq',
-                        value: '${freqHz.toStringAsFixed(1)} Hz',
-                      ),
-                      const SizedBox(width: 8),
-                      _HeroStatChip(
-                        label: strings.phasesHealthyLabel,
-                        value: '$phasesAvail / 3',
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 12),
+                  const Divider(height: 18, color: AppColors.borderLight),
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
@@ -312,13 +279,13 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
                         child: Row(
                           children: [
                             Container(
-                              width: 7,
-                              height: 7,
+                              width: 8,
+                              height: 8,
                               decoration: BoxDecoration(
                                 shape: BoxShape.circle,
                                 color: sim.autoStartEnabled
-                                    ? const Color(0xFF4ADE80)
-                                    : const Color(0xFF94A3B8),
+                                    ? AppColors.activeGreen
+                                    : AppColors.mutedSlate,
                               ),
                             ),
                             const SizedBox(width: 7),
@@ -329,9 +296,9 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
                                     : strings.autoModeOffLine,
                                 style: AppTextStyles.chipLabel(
                                   language: widget.language,
-                                  fontSize: 11.5,
-                                  fontWeight: FontWeight.w700,
-                                  color: Colors.white,
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w800,
+                                  color: AppColors.onSurface,
                                 ),
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
@@ -345,9 +312,9 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
                         strings.cycleTimerLine(sim.nextToggleInSeconds),
                         style: AppTextStyles.subtitle(
                           language: widget.language,
-                          fontSize: 11,
+                          fontSize: 11.5,
                           fontWeight: FontWeight.w600,
-                          color: const Color(0xFFAEC7F7),
+                          color: AppColors.slateText,
                         ),
                       ),
                     ],
@@ -356,7 +323,7 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
               ),
             ),
 
-            const SizedBox(height: 12),
+            const SizedBox(height: 10),
 
             // Time Range Selector Pills
             Container(
@@ -387,9 +354,9 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
               ),
             ),
 
-            const SizedBox(height: 12),
+            const SizedBox(height: 10),
 
-            // 4 Compact Balanced KPI Cards
+            // 4 Compact Balanced KPI Cards (intrinsic height prevents 320px overflow)
             Column(
               children: [
                 IntrinsicHeight(
@@ -456,20 +423,13 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
 
             const SizedBox(height: 12),
 
-            // 3-Phase Power Health Card (R / Y / B) with Voltage Bars
+            // 3-Phase Power Health Card (R / Y / B)
             Container(
               padding: const EdgeInsets.all(14),
               decoration: BoxDecoration(
                 color: Colors.white,
                 borderRadius: BorderRadius.circular(20),
                 border: Border.all(color: AppColors.borderLight),
-                boxShadow: [
-                  BoxShadow(
-                    color: _darkBlue.withValues(alpha: 0.04),
-                    blurRadius: 10,
-                    offset: const Offset(0, 3),
-                  ),
-                ],
               ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -487,7 +447,7 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
                                 language: widget.language,
                                 fontSize: 14,
                                 fontWeight: FontWeight.w800,
-                                color: _darkBlue,
+                                color: AppColors.onSurface,
                               ),
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
@@ -537,7 +497,7 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
                       Expanded(
                         child: _PhaseHealthBox(
                           title: strings.phaseTitle('R'),
-                          voltageValue: rV,
+                          voltage: '$rV V',
                           status: strings.phaseStatusLocalized(
                             isPowerCut
                                 ? 'MISSING'
@@ -552,7 +512,7 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
                       Expanded(
                         child: _PhaseHealthBox(
                           title: strings.phaseTitle('Y'),
-                          voltageValue: yV,
+                          voltage: '$yV V',
                           status: strings.phaseStatusLocalized(
                             isPowerCut
                                 ? 'MISSING'
@@ -567,7 +527,7 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
                       Expanded(
                         child: _PhaseHealthBox(
                           title: strings.phaseTitle('B'),
-                          voltageValue: bV,
+                          voltage: '$bV V',
                           status: strings.phaseStatusLocalized(
                             isPowerCut
                                 ? 'MISSING'
@@ -583,8 +543,8 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
                   const SizedBox(height: 10),
                   Container(
                     width: double.infinity,
-                    padding:
-                        const EdgeInsets.symmetric(vertical: 7, horizontal: 8),
+                    padding: const EdgeInsets.symmetric(
+                        vertical: 7, horizontal: 8),
                     decoration: BoxDecoration(
                       color: imbalance > 5 || isPowerCut
                           ? AppColors.warningLight
@@ -612,20 +572,13 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
 
             const SizedBox(height: 12),
 
-            // 7-Day Activity Bar Chart (Gradient Bars + Guide Lines)
+            // 7-Day Activity Bar Chart
             Container(
               padding: const EdgeInsets.all(14),
               decoration: BoxDecoration(
                 color: Colors.white,
                 borderRadius: BorderRadius.circular(20),
                 border: Border.all(color: AppColors.borderLight),
-                boxShadow: [
-                  BoxShadow(
-                    color: _darkBlue.withValues(alpha: 0.04),
-                    blurRadius: 10,
-                    offset: const Offset(0, 3),
-                  ),
-                ],
               ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -643,7 +596,7 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
                                 language: widget.language,
                                 fontSize: 14,
                                 fontWeight: FontWeight.w800,
-                                color: _darkBlue,
+                                color: AppColors.onSurface,
                               ),
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
@@ -666,7 +619,7 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
                         padding: const EdgeInsets.symmetric(
                             horizontal: 8, vertical: 3),
                         decoration: BoxDecoration(
-                          color: const Color(0xFFE8EFF8),
+                          color: AppColors.surfaceContainer,
                           borderRadius: BorderRadius.circular(999),
                         ),
                         child: Text(
@@ -674,98 +627,72 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
                           style: AppTextStyles.chipLabel(
                             language: widget.language,
                             fontSize: 10.5,
-                            fontWeight: FontWeight.w800,
-                            color: _darkBlue,
+                            fontWeight: FontWeight.w700,
+                            color: AppColors.slateText,
                           ),
                         ),
                       ),
                     ],
                   ),
-                  const SizedBox(height: 14),
+                  const SizedBox(height: 12),
                   SizedBox(
-                    height: 136,
-                    child: Stack(
-                      children: [
-                        // Subtle horizontal guide lines
-                        Positioned.fill(
-                          bottom: 22,
+                    height: 128,
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.end,
+                      children: List.generate(7, (i) {
+                        final point = weekly[i];
+                        final isToday = i == 6;
+                        final hFactor = point.events == 0
+                            ? 0.06
+                            : (point.events / maxCount).clamp(0.14, 1.0);
+                        return Expanded(
                           child: Column(
-                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                            children: List.generate(
-                              3,
-                              (_) => Divider(
-                                height: 1,
-                                color: AppColors.borderLight
-                                    .withValues(alpha: 0.65),
+                            mainAxisAlignment: MainAxisAlignment.end,
+                            children: [
+                              Text(
+                                '${point.events}',
+                                style: TextStyle(
+                                  fontSize: 9.5,
+                                  fontWeight: FontWeight.w800,
+                                  color: isToday
+                                      ? AppColors.primary
+                                      : AppColors.mutedSlate,
+                                ),
                               ),
-                            ),
+                              const SizedBox(height: 3),
+                              Container(
+                                width: 18,
+                                height: 68 * hFactor,
+                                decoration: BoxDecoration(
+                                  color: isToday
+                                      ? AppColors.primary
+                                      : AppColors.primaryFixedDim
+                                          .withValues(alpha: 0.7),
+                                  borderRadius: const BorderRadius.vertical(
+                                    top: Radius.circular(6),
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(height: 3),
+                              Text(
+                                strings.localizeWeekday(point.label),
+                                style: AppTextStyles.subtitle(
+                                  language: widget.language,
+                                  fontSize: 9.5,
+                                  fontWeight: isToday
+                                      ? FontWeight.w800
+                                      : FontWeight.w600,
+                                  color: isToday
+                                      ? AppColors.primary
+                                      : AppColors.slateText,
+                                ),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ],
                           ),
-                        ),
-                        Row(
-                          crossAxisAlignment: CrossAxisAlignment.end,
-                          children: List.generate(7, (i) {
-                            final point = weekly[i];
-                            final isToday = i == 6;
-                            final hFactor = point.events == 0
-                                ? 0.08
-                                : (point.events / maxCount).clamp(0.16, 1.0);
-                            return Expanded(
-                              child: Column(
-                                mainAxisAlignment: MainAxisAlignment.end,
-                                children: [
-                                  Text(
-                                    '${point.events}',
-                                    style: TextStyle(
-                                      fontSize: 10,
-                                      fontWeight: FontWeight.w800,
-                                      color: isToday
-                                          ? _saffron
-                                          : AppColors.slateText,
-                                    ),
-                                  ),
-                                  const SizedBox(height: 4),
-                                  Container(
-                                    width: 20,
-                                    height: 76 * hFactor,
-                                    decoration: BoxDecoration(
-                                      gradient: LinearGradient(
-                                        begin: Alignment.topCenter,
-                                        end: Alignment.bottomCenter,
-                                        colors: isToday
-                                            ? [
-                                                _saffron,
-                                                const Color(0xFFFF9248)
-                                              ]
-                                            : [
-                                                _darkBlue,
-                                                const Color(0xFF3B82F6),
-                                              ],
-                                      ),
-                                      borderRadius: BorderRadius.circular(7),
-                                    ),
-                                  ),
-                                  const SizedBox(height: 5),
-                                  Text(
-                                    strings.localizeWeekday(point.label),
-                                    style: AppTextStyles.subtitle(
-                                      language: widget.language,
-                                      fontSize: 9.5,
-                                      fontWeight: isToday
-                                          ? FontWeight.w800
-                                          : FontWeight.w600,
-                                      color: isToday
-                                          ? _darkBlue
-                                          : AppColors.slateText,
-                                    ),
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                  ),
-                                ],
-                              ),
-                            );
-                          }),
-                        ),
-                      ],
+                        );
+                      }),
                     ),
                   ),
                 ],
@@ -795,7 +722,7 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
                             language: widget.language,
                             fontSize: 14,
                             fontWeight: FontWeight.w800,
-                            color: _darkBlue,
+                            color: AppColors.onSurface,
                           ),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
@@ -862,7 +789,6 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
                           language: widget.language,
                           fontSize: 16.5,
                           fontWeight: FontWeight.w800,
-                          color: _darkBlue,
                         ),
                       ),
                       Text(
@@ -941,56 +867,6 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
   }
 }
 
-class _HeroStatChip extends StatelessWidget {
-  final String label;
-  final String value;
-
-  const _HeroStatChip({
-    required this.label,
-    required this.value,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Expanded(
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-        decoration: BoxDecoration(
-          color: Colors.white.withValues(alpha: 0.09),
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: Colors.white.withValues(alpha: 0.12)),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              label,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
-                fontSize: 10,
-                fontWeight: FontWeight.w600,
-                color: Color(0xFFAEC7F7),
-              ),
-            ),
-            const SizedBox(height: 2),
-            Text(
-              value,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
-                fontSize: 14,
-                fontWeight: FontWeight.w800,
-                color: Colors.white,
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
 class _RangeTab extends StatelessWidget {
   final String label;
   final bool active;
@@ -1011,7 +887,7 @@ class _RangeTab extends StatelessWidget {
         child: Container(
           padding: const EdgeInsets.symmetric(vertical: 8),
           decoration: BoxDecoration(
-            color: active ? _AnalyticsScreenState._darkBlue : Colors.transparent,
+            color: active ? AppColors.primary : Colors.transparent,
             borderRadius: BorderRadius.circular(12),
           ),
           child: Center(
@@ -1050,18 +926,11 @@ class _KpiCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(16),
         border: Border.all(color: AppColors.borderLight),
-        boxShadow: [
-          BoxShadow(
-            color: _AnalyticsScreenState._darkBlue.withValues(alpha: 0.03),
-            blurRadius: 8,
-            offset: const Offset(0, 2),
-          ),
-        ],
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -1083,13 +952,13 @@ class _KpiCard extends StatelessWidget {
               ),
               const SizedBox(width: 4),
               Container(
-                width: 26,
-                height: 26,
+                width: 24,
+                height: 24,
                 decoration: BoxDecoration(
                   color: iconBg,
-                  borderRadius: BorderRadius.circular(8),
+                  borderRadius: BorderRadius.circular(7),
                 ),
-                child: Icon(icon, size: 15, color: iconColor),
+                child: Icon(icon, size: 14, color: iconColor),
               ),
             ],
           ),
@@ -1119,7 +988,7 @@ class _KpiCard extends StatelessWidget {
 
 class _PhaseHealthBox extends StatelessWidget {
   final String title;
-  final int voltageValue;
+  final String voltage;
   final String status;
   final Color bg;
   final Color border;
@@ -1127,7 +996,7 @@ class _PhaseHealthBox extends StatelessWidget {
 
   const _PhaseHealthBox({
     required this.title,
-    required this.voltageValue,
+    required this.voltage,
     required this.status,
     required this.bg,
     required this.border,
@@ -1136,9 +1005,8 @@ class _PhaseHealthBox extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final pct = (voltageValue / 250.0).clamp(0.0, 1.0);
     return Container(
-      padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 8),
+      padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 6),
       decoration: BoxDecoration(
         color: bg,
         borderRadius: BorderRadius.circular(14),
@@ -1156,20 +1024,10 @@ class _PhaseHealthBox extends StatelessWidget {
           ),
           const SizedBox(height: 4),
           Text(
-            '$voltageValue V',
+            voltage,
             style: AppTextStyles.telemetryNum(fontSize: 16),
           ),
-          const SizedBox(height: 6),
-          ClipRRect(
-            borderRadius: BorderRadius.circular(999),
-            child: LinearProgressIndicator(
-              value: pct,
-              minHeight: 4,
-              backgroundColor: border.withValues(alpha: 0.5),
-              valueColor: AlwaysStoppedAnimation<Color>(accent),
-            ),
-          ),
-          const SizedBox(height: 5),
+          const SizedBox(height: 2),
           Text(
             status,
             style: TextStyle(

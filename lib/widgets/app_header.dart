@@ -6,11 +6,6 @@ import '../constants/app_translations.dart';
 import '../models/motor_state.dart' show AppLanguage;
 
 class AppHeader extends StatelessWidget {
-  static const Color _darkBlue = Color(0xFF0D2B52);
-  static const Color _darkBlueDeep = Color(0xFF081D38);
-  static const Color _saffron = Color(0xFFFF6B00);
-  static const Color _darkSecondary = Color(0xFFAEC7F7);
-
   final int unreadCount;
   final AppLanguage language;
   final String? titleOverride;
@@ -47,32 +42,23 @@ class AppHeader extends StatelessWidget {
         statusBarBrightness: Brightness.dark,
       ),
       child: Container(
-        decoration: BoxDecoration(
-          gradient: const LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: [_darkBlue, _darkBlueDeep],
-          ),
-          border: Border(
-            bottom: BorderSide(
-              color: Colors.white.withValues(alpha: 0.08),
-            ),
-          ),
+        decoration: const BoxDecoration(
+          color: AppColors.primary,
           boxShadow: [
             BoxShadow(
-              color: _darkBlueDeep.withValues(alpha: 0.24),
-              blurRadius: 12,
-              offset: const Offset(0, 3),
+              color: Color(0x220F172A),
+              blurRadius: 8,
+              offset: Offset(0, 2),
             ),
           ],
         ),
         child: SafeArea(
           bottom: false,
           child: Padding(
-            padding: const EdgeInsets.fromLTRB(12.0, 8.0, 12.0, 11.0),
+            padding: const EdgeInsets.fromLTRB(10.0, 6.0, 10.0, 9.0),
             child: Row(
               children: [
-                // Upgraded Brand Logo Badge & Titles
+                // Brand Logo Pill & Titles
                 Expanded(
                   child: GestureDetector(
                     onTap: onLogoTap,
@@ -80,38 +66,34 @@ class AppHeader extends StatelessWidget {
                     child: Row(
                       children: [
                         Container(
-                          width: 52,
-                          height: 36,
+                          width: 44,
+                          height: 31,
                           padding: const EdgeInsets.symmetric(
-                              horizontal: 6, vertical: 4),
+                              horizontal: 4, vertical: 2),
                           decoration: BoxDecoration(
                             color: Colors.white,
-                            borderRadius: BorderRadius.circular(11),
-                            border: Border.all(
-                              color: Colors.white.withValues(alpha: 0.9),
-                              width: 1,
-                            ),
+                            borderRadius: BorderRadius.circular(9),
                             boxShadow: [
                               BoxShadow(
-                                color: Colors.black.withValues(alpha: 0.18),
-                                blurRadius: 8,
-                                offset: const Offset(0, 2),
+                                color: Colors.black.withValues(alpha: 0.12),
+                                blurRadius: 4,
+                                offset: const Offset(0, 1),
                               ),
                             ],
                           ),
                           child: Image.asset(
                             'assets/images/sycon-logo.png',
                             fit: BoxFit.contain,
-                            cacheWidth: 180,
+                            cacheWidth: 140,
                             gaplessPlayback: true,
                             errorBuilder: (_, _, _) => const Icon(
                               Icons.agriculture_rounded,
-                              color: _darkBlue,
-                              size: 20,
+                              color: AppColors.primary,
+                              size: 18,
                             ),
                           ),
                         ),
-                        const SizedBox(width: 10),
+                        const SizedBox(width: 8),
                         Expanded(
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
@@ -124,44 +106,36 @@ class AppHeader extends StatelessWidget {
                                   title,
                                   style: AppTextStyles.header(
                                     language: AppLanguage.english,
-                                    fontSize: 13.8,
+                                    fontSize: 12.8,
                                     fontWeight: FontWeight.w800,
                                     color: Colors.white,
-                                  ).copyWith(letterSpacing: -0.2),
+                                  ).copyWith(letterSpacing: -0.35),
                                   maxLines: 1,
                                 ),
                               ),
-                              const SizedBox(height: 2),
+                              const SizedBox(height: 1),
                               Row(
                                 children: [
                                   Container(
-                                    width: 7,
-                                    height: 7,
+                                    width: 6,
+                                    height: 6,
                                     decoration: BoxDecoration(
                                       shape: BoxShape.circle,
                                       color: isBackendOnline
                                           ? const Color(0xFF4ADE80)
-                                          : _saffron,
-                                      boxShadow: [
-                                        BoxShadow(
-                                          color: (isBackendOnline
-                                                  ? const Color(0xFF4ADE80)
-                                                  : _saffron)
-                                              .withValues(alpha: 0.55),
-                                          blurRadius: 5,
-                                        ),
-                                      ],
+                                          : Colors.white70,
                                     ),
                                   ),
-                                  const SizedBox(width: 6),
+                                  const SizedBox(width: 5),
                                   Flexible(
                                     child: Text(
                                       subtitle,
                                       style: AppTextStyles.subtitle(
                                         language: language,
-                                        fontSize: 11,
+                                        fontSize: 10.5,
                                         fontWeight: FontWeight.w600,
-                                        color: _darkSecondary,
+                                        color: Colors.white
+                                            .withValues(alpha: 0.92),
                                       ),
                                       maxLines: 1,
                                       overflow: TextOverflow.ellipsis,
@@ -177,7 +151,7 @@ class AppHeader extends StatelessWidget {
                   ),
                 ),
 
-                const SizedBox(width: 8),
+                const SizedBox(width: 6),
 
                 // Action Controls: Translate, Notifications, Profile Pill
                 Row(
@@ -188,11 +162,11 @@ class AppHeader extends StatelessWidget {
                       onPressed: onLanguageTap,
                       child: const Icon(
                         Icons.translate_rounded,
-                        size: 17,
+                        size: 16,
                         color: Colors.white,
                       ),
                     ),
-                    const SizedBox(width: 6),
+                    const SizedBox(width: 5),
                     _HeaderCircleButton(
                       tooltip: strings.notificationsTooltip,
                       onPressed: onNotificationTap,
@@ -201,66 +175,53 @@ class AppHeader extends StatelessWidget {
                               label: Text(
                                 unreadCount > 99 ? '99+' : '$unreadCount',
                                 style: const TextStyle(
-                                  color: Colors.white,
+                                  color: AppColors.primary,
                                   fontSize: 9,
                                   fontWeight: FontWeight.w900,
                                 ),
                               ),
-                              backgroundColor: _saffron,
+                              backgroundColor: Colors.white,
                               child: const Icon(
                                 Icons.notifications_active_rounded,
-                                size: 17,
+                                size: 16,
                                 color: Colors.white,
                               ),
                             )
                           : const Icon(
                               Icons.notifications_outlined,
-                              size: 17.5,
+                              size: 16.5,
                               color: Colors.white,
                             ),
                     ),
-                    const SizedBox(width: 6),
+                    const SizedBox(width: 5),
                     Material(
-                      color: Colors.white.withValues(alpha: 0.12),
+                      color: Colors.white,
                       borderRadius: BorderRadius.circular(999),
+                      elevation: 1,
+                      shadowColor: Colors.black.withValues(alpha: 0.18),
                       child: InkWell(
                         onTap: onProfileTap,
                         borderRadius: BorderRadius.circular(999),
                         child: Container(
-                          height: 34,
-                          padding: const EdgeInsets.only(left: 4, right: 6),
-                          decoration: BoxDecoration(
-                            borderRadius: BorderRadius.circular(999),
-                            border: Border.all(
-                              color: Colors.white.withValues(alpha: 0.2),
-                            ),
-                          ),
-                          child: Row(
+                          height: 31,
+                          padding: const EdgeInsets.only(left: 8, right: 4),
+                          child: const Row(
                             mainAxisSize: MainAxisSize.min,
                             children: [
-                              Container(
-                                width: 26,
-                                height: 26,
-                                decoration: const BoxDecoration(
-                                  color: Colors.white,
-                                  shape: BoxShape.circle,
-                                ),
-                                alignment: Alignment.center,
-                                child: const Text(
-                                  'RP',
-                                  style: TextStyle(
-                                    color: _darkBlue,
-                                    fontSize: 10.5,
-                                    fontWeight: FontWeight.w900,
-                                    letterSpacing: -0.3,
-                                  ),
+                              Text(
+                                'RP',
+                                style: TextStyle(
+                                  color: AppColors.primary,
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w900,
+                                  letterSpacing: -0.2,
                                 ),
                               ),
-                              const SizedBox(width: 2),
-                              const Icon(
+                              SizedBox(width: 1),
+                              Icon(
                                 Icons.keyboard_arrow_down_rounded,
-                                size: 15,
-                                color: Colors.white,
+                                size: 14,
+                                color: AppColors.primary,
                               ),
                             ],
                           ),
@@ -294,16 +255,16 @@ class _HeaderCircleButton extends StatelessWidget {
     return Tooltip(
       message: tooltip,
       child: Material(
-        color: Colors.white.withValues(alpha: 0.12),
+        color: Colors.white.withValues(alpha: 0.14),
         shape: CircleBorder(
-          side: BorderSide(color: Colors.white.withValues(alpha: 0.2)),
+          side: BorderSide(color: Colors.white.withValues(alpha: 0.22)),
         ),
         child: InkWell(
           onTap: onPressed,
           customBorder: const CircleBorder(),
           child: SizedBox(
-            width: 34,
-            height: 34,
+            width: 31,
+            height: 31,
             child: Center(child: child),
           ),
         ),

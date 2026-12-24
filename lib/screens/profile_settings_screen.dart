@@ -671,8 +671,8 @@ class _ProfileSettingsScreenState extends State<ProfileSettingsScreen> {
                   runSpacing: 4,
                   children: [
                     _QuickUrlChip(
-                      label: 'LAN 192.168.1.6',
-                      url: 'http://192.168.1.6:8080',
+                      label: 'Render Cloud',
+                      url: 'https://smart-motor-assistant.onrender.com',
                       controller: _urlController,
                       onApply: widget.onBaseUrlChanged,
                     ),

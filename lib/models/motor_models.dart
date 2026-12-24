@@ -59,93 +59,6 @@ class SimulatorState {
   }
 }
 
-class UIAction {
-  final String actionId;
-  final String type;
-  final String? screen;
-  final Map<String, dynamic> data;
-
-  UIAction({
-    this.actionId = '',
-    required this.type,
-    this.screen,
-    this.data = const {},
-  });
-
-  factory UIAction.fromJson(Map<String, dynamic> json) {
-    final rawData = json['data'] ?? json['payload'] ?? json['params'];
-    return UIAction(
-      actionId: (json['action_id'] ?? '').toString(),
-      type: (json['type'] ?? json['action'] ?? '').toString(),
-      screen: json['screen']?.toString() ??
-          json['target']?.toString() ??
-          json['route']?.toString(),
-      data: rawData is Map
-          ? Map<String, dynamic>.from(rawData)
-          : const {},
-    );
-  }
-
-  Map<String, dynamic> toJson() => {
-        if (actionId.isNotEmpty) 'action_id': actionId,
-        'type': type,
-        if (screen != null) 'screen': screen,
-        if (data.isNotEmpty) 'data': data,
-      };
-}
-
-class OperationResult {
-  final String tool;
-  final bool success;
-  final String message;
-
-  OperationResult({
-    required this.tool,
-    required this.success,
-    this.message = '',
-  });
-
-  factory OperationResult.fromJson(Map<String, dynamic> json) {
-    return OperationResult(
-      tool: (json['tool'] ?? json['name'] ?? '').toString(),
-      success: json['success'] ?? false,
-      message: (json['message'] ?? json['error'] ?? '').toString(),
-    );
-  }
-
-  Map<String, dynamic> toJson() => {
-        'tool': tool,
-        'success': success,
-        if (message.isNotEmpty) 'message': message,
-      };
-}
-
-class PendingConfirmation {
-  final String action;
-  final String prompt;
-  final String? targetMotor;
-
-  PendingConfirmation({
-    required this.action,
-    required this.prompt,
-    this.targetMotor,
-  });
-
-  factory PendingConfirmation.fromJson(Map<String, dynamic> json) {
-    return PendingConfirmation(
-      action: (json['action'] ?? json['tool'] ?? '').toString(),
-      prompt: (json['prompt'] ?? json['message'] ?? '').toString(),
-      targetMotor: json['target_motor']?.toString(),
-    );
-  }
-
-  Map<String, dynamic> toJson() => {
-        'action': action,
-        'prompt': prompt,
-        if (targetMotor != null) 'target_motor': targetMotor,
-      };
-}
-
 class ChatResponse {
   final bool success;
   final String language;
@@ -153,13 +66,6 @@ class ChatResponse {
   final SimulatorState simulatedState;
   final ElectricalState? electricalState;
   final String assistantReply;
-  final String assistantState;
-  final String appMode;
-  final bool llmAvailable;
-  final String llmStatus;
-  final PendingConfirmation? pendingConfirmation;
-  final List<OperationResult> operations;
-  final List<UIAction> uiActions;
 
   ChatResponse({
     required this.success,
@@ -168,18 +74,9 @@ class ChatResponse {
     required this.simulatedState,
     this.electricalState,
     required this.assistantReply,
-    this.assistantState = 'idle',
-    this.appMode = 'simulator',
-    this.llmAvailable = false,
-    this.llmStatus = '',
-    this.pendingConfirmation,
-    this.operations = const [],
-    this.uiActions = const [],
   });
 
   factory ChatResponse.fromJson(Map<String, dynamic> json) {
-    final rawOps = json['operations'];
-    final rawActions = json['ui_actions'];
     return ChatResponse(
       success: json['success'] ?? false,
       language: json['language'] ?? 'mr',
@@ -194,26 +91,6 @@ class ChatResponse {
               Map<String, dynamic>.from(json['electrical_state']))
           : null,
       assistantReply: json['assistant_reply'] ?? '',
-      assistantState: (json['assistant_state'] ?? 'idle').toString(),
-      appMode: (json['app_mode'] ?? 'simulator').toString(),
-      llmAvailable: json['llm_available'] ?? false,
-      llmStatus: (json['llm_status'] ?? '').toString(),
-      pendingConfirmation: json['pending_confirmation'] is Map
-          ? PendingConfirmation.fromJson(
-              Map<String, dynamic>.from(json['pending_confirmation']))
-          : null,
-      operations: rawOps is List
-          ? rawOps
-              .whereType<Map>()
-              .map((e) => OperationResult.fromJson(Map<String, dynamic>.from(e)))
-              .toList()
-          : const [],
-      uiActions: rawActions is List
-          ? rawActions
-              .whereType<Map>()
-              .map((e) => UIAction.fromJson(Map<String, dynamic>.from(e)))
-              .toList()
-          : const [],
     );
   }
 
@@ -225,13 +102,6 @@ class ChatResponse {
       'simulated_state': simulatedState.toJson(),
       if (electricalState != null) 'electrical_state': electricalState!.toJson(),
       'assistant_reply': assistantReply,
-      'assistant_state': assistantState,
-      if (pendingConfirmation != null)
-        'pending_confirmation': pendingConfirmation!.toJson(),
-      if (operations.isNotEmpty)
-        'operations': operations.map((e) => e.toJson()).toList(),
-      if (uiActions.isNotEmpty)
-        'ui_actions': uiActions.map((e) => e.toJson()).toList(),
     };
   }
 }

@@ -27,31 +27,13 @@ class CustomBottomNav extends StatelessWidget {
     final totalHeight = barHeight + domeHeight + bottomPadding;
 
     final items = <_NavTabData>[
+      _NavTabData(icon: Icons.home_rounded, label: strings.navHome),
       _NavTabData(
-        activeIcon: Icons.home_rounded,
-        inactiveIcon: Icons.home_outlined,
-        label: strings.navHome,
-      ),
+          icon: Icons.precision_manufacturing_rounded, label: strings.navMotors),
       _NavTabData(
-        activeIcon: Icons.settings_power_rounded,
-        inactiveIcon: Icons.power_settings_new_rounded,
-        label: strings.navMotors,
-      ),
-      _NavTabData(
-        activeIcon: Icons.schedule_rounded,
-        inactiveIcon: Icons.access_time_rounded,
-        label: strings.navSchedules,
-      ),
-      _NavTabData(
-        activeIcon: Icons.analytics_rounded,
-        inactiveIcon: Icons.analytics_outlined,
-        label: strings.navAnalytics,
-      ),
-      _NavTabData(
-        activeIcon: Icons.person_rounded,
-        inactiveIcon: Icons.person_outline_rounded,
-        label: strings.navProfile,
-      ),
+          icon: Icons.calendar_today_outlined, label: strings.navSchedules),
+      _NavTabData(icon: Icons.bar_chart_rounded, label: strings.navAnalytics),
+      _NavTabData(icon: Icons.person_outline_rounded, label: strings.navProfile),
     ];
 
     return SizedBox(
@@ -86,7 +68,7 @@ class CustomBottomNav extends StatelessWidget {
                     ),
                   ),
 
-                  // Soft dark-blue ambient glow beneath the active circle
+                  // Soft warm red ambient glow beneath the active red circle
                   Positioned(
                     left: centerX - 34,
                     top: 14,
@@ -98,8 +80,8 @@ class CustomBottomNav extends StatelessWidget {
                           shape: BoxShape.circle,
                           gradient: RadialGradient(
                             colors: [
-                              const Color(0xFF0D2B52).withValues(alpha: 0.28),
-                              const Color(0xFF0D2B52).withValues(alpha: 0.08),
+                              AppColors.primary.withValues(alpha: 0.25),
+                              AppColors.primary.withValues(alpha: 0.08),
                               Colors.transparent,
                             ],
                           ),
@@ -108,7 +90,7 @@ class CustomBottomNav extends StatelessWidget {
                     ),
                   ),
 
-                  // Elevated floating dark-blue circular button nestled inside the white arch
+                  // Elevated floating red circular button nestled inside the white arch
                   Positioned(
                     left: centerX - circleSize / 2,
                     top: 5,
@@ -121,17 +103,16 @@ class CustomBottomNav extends StatelessWidget {
                           shape: BoxShape.circle,
                           gradient: const LinearGradient(
                             colors: [
-                              Color(0xFF143A6B),
-                              Color(0xFF0D2B52),
-                              Color(0xFF081D38),
+                              Color(0xFFDF242C),
+                              AppColors.primary,
+                              Color(0xFFB5161D),
                             ],
                             begin: Alignment.topCenter,
                             end: Alignment.bottomCenter,
                           ),
                           boxShadow: [
                             BoxShadow(
-                              color: const Color(0xFF0D2B52)
-                                  .withValues(alpha: 0.36),
+                              color: AppColors.primary.withValues(alpha: 0.34),
                               blurRadius: 12,
                               offset: const Offset(0, 5),
                             ),
@@ -142,7 +123,7 @@ class CustomBottomNav extends StatelessWidget {
                           transitionBuilder: (child, anim) =>
                               ScaleTransition(scale: anim, child: child),
                           child: Icon(
-                            items[currentIndex].activeIcon,
+                            items[currentIndex].icon,
                             key: ValueKey<int>(currentIndex),
                             color: Colors.white,
                             size: 24,
@@ -178,7 +159,7 @@ class CustomBottomNav extends StatelessWidget {
                                     duration: const Duration(milliseconds: 160),
                                     opacity: isSelected ? 0.0 : 1.0,
                                     child: Icon(
-                                      item.inactiveIcon,
+                                      item.icon,
                                       size: 22,
                                       color: AppColors.mutedSlate,
                                     ),
@@ -194,7 +175,7 @@ class CustomBottomNav extends StatelessWidget {
                                         ? FontWeight.w800
                                         : FontWeight.w600,
                                     color: isSelected
-                                        ? const Color(0xFF0D2B52)
+                                        ? AppColors.primary
                                         : AppColors.slateText,
                                   ),
                                   maxLines: 1,
@@ -235,14 +216,9 @@ class CustomBottomNav extends StatelessWidget {
 }
 
 class _NavTabData {
-  final IconData activeIcon;
-  final IconData inactiveIcon;
+  final IconData icon;
   final String label;
-  const _NavTabData({
-    required this.activeIcon,
-    required this.inactiveIcon,
-    required this.label,
-  });
+  const _NavTabData({required this.icon, required this.label});
 }
 
 class _CurvedNavPainter extends CustomPainter {
