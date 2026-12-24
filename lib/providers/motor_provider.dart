@@ -40,6 +40,7 @@ class MotorProvider extends ChangeNotifier {
   PendingConfirmation? _pendingConfirmation;
   String _assistantState = 'idle';
   int? _pendingNavigationTab;
+  bool _pendingOpenProtection = false;
   String _currentScreen = 'home';
   String _selectedMotorId = 'main';
   String _backendVersion = '';
@@ -165,6 +166,8 @@ class MotorProvider extends ChangeNotifier {
   String get assistantState => _assistantState;
   int? get pendingNavigationTab => _pendingNavigationTab;
   void clearPendingNavigationTab() => _pendingNavigationTab = null;
+  bool get pendingOpenProtection => _pendingOpenProtection;
+  void clearPendingOpenProtection() => _pendingOpenProtection = false;
   String get currentScreen => _currentScreen;
   void setCurrentScreen(String screen) => _currentScreen = screen;
   String get selectedMotorId => _selectedMotorId;
@@ -1144,9 +1147,11 @@ class MotorProvider extends ChangeNotifier {
               target.contains('report')) {
             _pendingNavigationTab = 3;
             executed = true;
+          } else if (target.contains('protection')) {
+            _pendingOpenProtection = true;
+            executed = true;
           } else if (target.contains('profile') ||
               target.contains('setting') ||
-              target.contains('protection') ||
               target.contains('notification') ||
               target.contains('help') ||
               target.contains('support')) {
@@ -1249,6 +1254,209 @@ class MotorProvider extends ChangeNotifier {
               : 'मोटर ओव्हरलोड मर्यादा $amps A वर सेट केली आहे.');
       _emitLocalReply(
           text, reply, 'SET_AMPERE_LIMIT', _simulatorState.isMotorRunning);
+      return;
+    }
+
+    // ── Pre-guards for offline fallback (never mis-trigger motor mutations!) ──
+    final hasNegatedStart = lower.contains('चालू करू नको') ||
+        lower.contains('चालू करू नका') ||
+        lower.contains('सुरू करू नको') ||
+        lower.contains('चालू मत') ||
+        lower.contains("don't start") ||
+        lower.contains('do not start');
+    if (hasNegatedStart) {
+      final reply = _currentLanguage == AppLanguage.hindi
+          ? 'ठीक है, मोटर चालू नहीं की जाएगी।'
+          : (_currentLanguage == AppLanguage.english
+              ? 'Understood, I will not start the motor.'
+              : 'ठीक आहे, मोटर चालू केली जाणार नाही.');
+      _emitLocalReply(text, reply, 'PROHIBIT_START', false);
+      return;
+    }
+
+    // Switch speaking language offline too
+    if ((lower.contains('हिंदी') && (lower.contains('बोल') || lower.contains('भाषा'))) ||
+        (lower.contains('speak') && lower.contains('hindi'))) {
+      setLanguage(AppLanguage.hindi);
+      _emitLocalReply(text, 'ठीक है! अब से मैं हिंदी में बात करूँगा।',
+          'SET_LANGUAGE', _simulatorState.isMotorRunning);
+      return;
+    }
+    if ((lower.contains('मराठी') && (lower.contains('बोल') || lower.contains('भाषा'))) ||
+        (lower.contains('speak') && lower.contains('marathi'))) {
+      setLanguage(AppLanguage.marathi);
+      _emitLocalReply(text, 'ठीक आहे! आतापासून मी मराठीमध्ये बोलेन.',
+          'SET_LANGUAGE', _simulatorState.isMotorRunning);
+      return;
+    }
+    if ((lower.contains('english') || lower.contains('इंग्रजी')) &&
+        (lower.contains('बोल') || lower.contains('speak'))) {
+      setLanguage(AppLanguage.english);
+      _emitLocalReply(text, 'Sure! I will speak in English now.',
+          'SET_LANGUAGE', _simulatorState.isMotorRunning);
+      return;
+    }
+
+    // Navigation commands offline
+    if (lower.contains('उघड') || lower.contains('open') ||
+        lower.contains('हिस्ट्री दाखव') || lower.contains('रिपोर्ट दाखव')) {
+      if (lower.contains('प्रोटेक्शन') || lower.contains('protection')) {
+        _pendingOpenProtection = true;
+        _emitLocalReply(
+            text,
+            _currentLanguage == AppLanguage.english
+                ? 'Opening motor protection settings.'
+                : 'मोटर सुरक्षा सेटिंग उघडत आहे.',
+            'NAVIGATE',
+            _simulatorState.isMotorRunning);
+        return;
+      }
+      if (lower.contains('टाइमर') || lower.contains('टायमर') ||
+          lower.contains('schedule') || lower.contains('timer')) {
+        _pendingNavigationTab = 2;
+        _emitLocalReply(
+            text,
+            _currentLanguage == AppLanguage.english
+                ? 'Opening motor schedules.'
+                : 'मोटारीचे टाइमर स्क्रीन उघडत आहे.',
+            'NAVIGATE',
+            _simulatorState.isMotorRunning);
+        return;
+      }
+      if (lower.contains('हिस्ट्री') || lower.contains('history') ||
+          lower.contains('रिपोर्ट') || lower.contains('report')) {
+        _pendingNavigationTab = 3;
+        _emitLocalReply(
+            text,
+            _currentLanguage == AppLanguage.english
+                ? 'Opening motor history and report.'
+                : 'मोटारीची हिस्ट्री व रिपोर्ट स्क्रीन उघडत आहे.',
+            'NAVIGATE',
+            _simulatorState.isMotorRunning);
+        return;
+      }
+    }
+
+    // Support & add-motor guide offline
+    if (lower.contains('नवीन मोटर') || lower.contains('कशी जोडायची') ||
+        lower.contains('add motor')) {
+      _emitLocalReply(
+          text,
+          _currentLanguage == AppLanguage.english
+              ? 'Open the Motors tab, tap Add Motor (+), enter Starter ID, name and HP, then save.'
+              : "नवीन मोटर जोडण्यासाठी 'मोटर्स' टॅब उघडा, '+' वर टॅप करा आणि स्टार्टर ID व माहिती भरून सेव्ह करा.",
+          'APP_KNOWLEDGE',
+          _simulatorState.isMotorRunning);
+      return;
+    }
+
+    // Read-only telemetry & settings questions (avoid mis-triggering setters!)
+    final isReadQuestion = lower.contains('किती') ||
+        lower.contains('कितना') ||
+        lower.contains('आहे का') ||
+        lower.contains('है क्या') ||
+        lower.contains('सांग') ||
+        lower.contains('बताओ');
+
+    if (lower.contains('सगळी सेटिंग') || lower.contains('सर्व सेटिंग') ||
+        lower.contains('all setting')) {
+      _emitLocalReply(
+          text,
+          'सेटिंग्ज: किमान व्होल्टेज 180V, कमाल व्होल्टेज 250V, अँपिअर लिमिट 14.0A, ड्राय-रन चालू.',
+          'GET_MOTOR_SETTINGS',
+          _simulatorState.isMotorRunning);
+      return;
+    }
+    if (lower.contains('तापमान') || lower.contains('temperature')) {
+      final t = (_electricalState?.temperatureCelsius ?? 40.0).round();
+      _emitLocalReply(
+          text,
+          _currentLanguage == AppLanguage.english
+              ? 'Motor temperature is $t°C.'
+              : 'मोटारीचे सध्याचे तापमान $t°C आहे.',
+          'GET_TELEMETRY',
+          _simulatorState.isMotorRunning);
+      return;
+    }
+    if (lower.contains('ऑनलाइन') || lower.contains('ऑनलाईन') || lower.contains('online')) {
+      _emitLocalReply(
+          text,
+          _isBackendOnline
+              ? 'मोटर सध्या ऑनलाईन आहे.'
+              : 'बॅकएंड ऑफलाईन आहे (सिम्युलेटर मोड).',
+          'GET_TELEMETRY',
+          _simulatorState.isMotorRunning);
+      return;
+    }
+    if (lower.contains('किती वेळ चालली') || lower.contains('रनिंग सांग') ||
+        lower.contains('running time')) {
+      _emitLocalReply(
+          text,
+          'सिम्युलेटर मोडमध्ये ${_history.length} नोंदी उपलब्ध आहेत.',
+          'GET_MOTOR_USAGE',
+          _simulatorState.isMotorRunning);
+      return;
+    }
+    if ((lower.contains('व्होल्टेज') || lower.contains('वोल्टेज') || lower.contains('voltage')) &&
+        (lower.contains('लिमिट') || lower.contains('मर्यादा') || lower.contains('limit')) &&
+        isReadQuestion && !lower.contains('बदल')) {
+      _emitLocalReply(
+          text,
+          'सध्याची व्होल्टेज लिमिट: किमान 180V आणि कमाल 250V.',
+          'GET_MOTOR_SETTINGS',
+          _simulatorState.isMotorRunning);
+      return;
+    }
+    if ((lower.contains('अँपिअर') || lower.contains('एम्पीयर') || lower.contains('amp')) &&
+        isReadQuestion && !lower.contains('बदल')) {
+      if (lower.contains('लिमिट') || lower.contains('मर्यादा') || lower.contains('limit')) {
+        _emitLocalReply(
+            text,
+            'सध्याची ओव्हरलोड अँपिअर लिमिट 14.0A आहे.',
+            'GET_MOTOR_SETTINGS',
+            _simulatorState.isMotorRunning);
+      } else {
+        final amps = _simulatorState.isMotorRunning
+            ? (_electricalState?.currentAmps ?? 8.4)
+            : 0.0;
+        _emitLocalReply(
+            text,
+            'सध्या मोटर ${amps.toStringAsFixed(1)} अँपिअर करंट घेत आहे.',
+            'GET_TELEMETRY',
+            _simulatorState.isMotorRunning);
+      }
+      return;
+    }
+    if ((lower.contains('ड्राय रन') || lower.contains('ड्राई रन') || lower.contains('dry run')) &&
+        isReadQuestion) {
+      _emitLocalReply(
+          text,
+          'ड्राय-रन प्रोटेक्शन सध्या चालू आहे (सिम्युलेटर).',
+          'GET_MOTOR_SETTINGS',
+          _simulatorState.isMotorRunning);
+      return;
+    }
+    if ((lower.contains('टाइमर') || lower.contains('टायमर') || lower.contains('schedule')) &&
+        (lower.contains('सगळे') || lower.contains('सर्व') || lower.contains('सांग'))) {
+      final summary = _schedules.isEmpty
+          ? 'सध्या कोणतेही टाइमर सेट नाहीत.'
+          : 'सध्या ${_schedules.length} टाइमर आहेत: ${_schedules.map((s) => s.name).join(", ")}.';
+      _emitLocalReply(
+          text, summary, 'GET_SCHEDULES', _simulatorState.isMotorRunning);
+      return;
+    }
+    // Scheduled future start/stop must NEVER immediately start/stop motor offline!
+    if ((lower.contains('उद्या') || lower.contains('संध्याकाळी') ||
+            lower.contains('सकाळी') || lower.contains('वाजता') || lower.contains('बजे')) &&
+        (lower.contains('चालू') || lower.contains('बंद') ||
+            lower.contains('start') || lower.contains('stop')) &&
+        !lower.contains('आत्ता')) {
+      _pendingFollowUp = 'schedule_timer';
+      _emitLocalReply(
+          text,
+          'हे शेड्यूल बदलण्यासाठी कृपया बॅकएंडशी जोडा किंवा वेळापत्रक टॅब वापरा. मोटर आत्ता चालू/बंद केलेली नाही.',
+          'SCHEDULE_TIMER',
+          _simulatorState.isMotorRunning);
       return;
     }
 

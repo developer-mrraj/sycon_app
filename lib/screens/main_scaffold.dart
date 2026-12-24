@@ -34,6 +34,13 @@ class _MainScaffoldState extends State<MainScaffold> {
 
   void _selectTab(int index) {
     if (_currentTabIndex == index && _visitedTabs.contains(index)) return;
+    const screenNames = ['home', 'motors', 'schedules', 'analytics', 'profile'];
+    final name = (index >= 0 && index < screenNames.length)
+        ? screenNames[index]
+        : 'home';
+    try {
+      context.read<MotorProvider>().setCurrentScreen(name);
+    } catch (_) {}
     setState(() {
       _currentTabIndex = index;
       _visitedTabs.add(index);
@@ -619,6 +626,13 @@ class _MainScaffoldState extends State<MainScaffold> {
         if (mounted) _selectTab(pendingTab);
       });
     }
+    final openProtection = provider.pendingOpenProtection;
+    if (openProtection) {
+      provider.clearPendingOpenProtection();
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _openProtectionHub(context);
+      });
+    }
     final simState = provider.simulatorState;
     final bottomPadding = MediaQuery.of(context).padding.bottom;
 
@@ -663,11 +677,29 @@ class _MainScaffoldState extends State<MainScaffold> {
                     _HomeWithGreeting(
                       language: provider.currentLanguage,
                       onOpenAssistant: () {
-                        Navigator.of(context).push(
-                          MaterialPageRoute(
-                            builder: (_) => const FarmerAssistantScreen(),
-                          ),
-                        );
+                        provider.setCurrentScreen('assistant');
+                        Navigator.of(context)
+                            .push(
+                              MaterialPageRoute(
+                                builder: (_) => const FarmerAssistantScreen(),
+                              ),
+                            )
+                            .whenComplete(() {
+                          if (mounted) {
+                            const names = [
+                              'home',
+                              'motors',
+                              'schedules',
+                              'analytics',
+                              'profile',
+                            ];
+                            provider.setCurrentScreen(
+                              _currentTabIndex < names.length
+                                  ? names[_currentTabIndex]
+                                  : 'home',
+                            );
+                          }
+                        });
                       },
                       child: HomeDashboardScreen(
                         state: motorUiState,
@@ -691,8 +723,16 @@ class _MainScaffoldState extends State<MainScaffold> {
                         onResetFault: () => provider.resetSimulation(),
                         onQuickQuery: (query) => provider.sendCommand(query),
                         onNavigateTab: _selectTab,
-                        onOpenDetails: () => _openMotorDetails(context),
-                        onOpenProtection: () => _openProtectionHub(context),
+                        onOpenDetails: () {
+                          provider.setSelectedMotorId('main');
+                          provider.setCurrentScreen('motor_details');
+                          _openMotorDetails(context);
+                        },
+                        onOpenProtection: () {
+                          provider.setSelectedMotorId('main');
+                          provider.setCurrentScreen('protection');
+                          _openProtectionHub(context);
+                        },
                         onPowerToggle: () => provider.configureSimulator(
                           powerStatus: simState.isPowerAvailable
                               ? 'UNAVAILABLE'
