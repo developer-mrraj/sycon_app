@@ -1,6 +1,11 @@
 import 'dart:async';
+import 'dart:convert';
+import 'dart:io' show Directory, File;
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:path_provider/path_provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import '../models/analytics_model.dart';
 import '../models/motor_models.dart';
 import '../models/motor_state.dart' show AppLanguage;
@@ -16,10 +21,11 @@ class MotorProvider extends ChangeNotifier {
   SimulatorState _simulatorState = SimulatorState(
     motorStatus: 'OFF',
     powerStatus: 'AVAILABLE',
-    autoCycleEnabled: true,
-    cycleIntervalSeconds: 30,
-    nextToggleInSeconds: 30,
+    autoCycleEnabled: false,
+    cycleIntervalSeconds: 0,
+    nextToggleInSeconds: 0,
   );
+  bool _disabledInitialAutoCycle = false;
 
   List<HistoryEntry> _history = [];
   List<AppNotification> _notifications = [];
@@ -29,7 +35,16 @@ class MotorProvider extends ChangeNotifier {
   String _userTranscript = '';
   String _assistantReply = '';
   String _feedbackMessage = 'Tap to speak';
+  String? _pendingFollowUp; // 'schedule_timer' | 'set_voltage' | 'set_ampere'
   String? _safetyAlertMessage;
+  PendingConfirmation? _pendingConfirmation;
+  String _assistantState = 'idle';
+  int? _pendingNavigationTab;
+  String _currentScreen = 'home';
+  String _selectedMotorId = 'main';
+  String _backendVersion = '';
+  String _llmStatus = '';
+  String _llmModel = '';
   bool _wasMotorRunning = false;
   AppLanguage _currentLanguage = AppLanguage.marathi;
   Timer? _pollTimer;
@@ -79,12 +94,58 @@ class MotorProvider extends ChangeNotifier {
   MotorProvider({
     MotorApiClient? apiClient,
     VoiceService? voiceService,
+    AppLanguage initialLanguage = AppLanguage.marathi,
   })  : apiClient = apiClient ?? MotorApiClient(),
-        voiceService = voiceService ?? VoiceService() {
+        voiceService = voiceService ?? VoiceService(),
+        _currentLanguage = initialLanguage {
     this.voiceService.cloudTtsFetcher = (text, lang) async {
-      if (!_isBackendOnline) return null;
       return this.apiClient.synthesizeSpeech(text, language: lang);
     };
+  }
+
+  static Future<AppLanguage> loadInitialLanguage() async {
+    String? savedCode;
+
+    // 1. Try SharedPreferences
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      savedCode = prefs.getString(_languagePrefKey);
+    } catch (_) {}
+
+    // 2. Fallback to file in app documents or system temp (works even before cold rebuild)
+    if (savedCode == null && !kIsWeb) {
+      for (final file in await _languageFallbackFiles()) {
+        try {
+          if (await file.exists()) {
+            final content = (await file.readAsString()).trim();
+            if (content.isNotEmpty) {
+              savedCode = content;
+              break;
+            }
+          }
+        } catch (_) {}
+      }
+    }
+
+    if (savedCode != null) {
+      final match = AppLanguage.values.where((l) => l.code == savedCode);
+      if (match.isNotEmpty) {
+        return match.first;
+      }
+    }
+    return AppLanguage.marathi;
+  }
+
+  static Future<List<File>> _languageFallbackFiles() async {
+    final files = <File>[];
+    try {
+      final docsDir = await getApplicationDocumentsDirectory();
+      files.add(File('${docsDir.path}/sycon_app_language.txt'));
+    } catch (_) {}
+    try {
+      files.add(File('${Directory.systemTemp.path}/sycon_app_language.txt'));
+    } catch (_) {}
+    return files;
   }
 
   // Getters
@@ -100,6 +161,27 @@ class MotorProvider extends ChangeNotifier {
   String get assistantReply => _assistantReply;
   String get feedbackMessage => _feedbackMessage;
   String? get safetyAlertMessage => _safetyAlertMessage;
+  PendingConfirmation? get pendingConfirmation => _pendingConfirmation;
+  String get assistantState => _assistantState;
+  int? get pendingNavigationTab => _pendingNavigationTab;
+  void clearPendingNavigationTab() => _pendingNavigationTab = null;
+  String get currentScreen => _currentScreen;
+  void setCurrentScreen(String screen) => _currentScreen = screen;
+  String get selectedMotorId => _selectedMotorId;
+  void setSelectedMotorId(String motorId) => _selectedMotorId = motorId;
+  String get backendVersion => _backendVersion;
+  String get llmStatus => _llmStatus;
+  String get llmModel => _llmModel;
+
+  Future<void> fetchCapabilities() async {
+    final caps = await apiClient.getAssistantCapabilities();
+    if (caps != null) {
+      _backendVersion = (caps['backend_version'] ?? '').toString();
+      _llmStatus = (caps['llm_status'] ?? '').toString();
+      _llmModel = (caps['llm_model'] ?? '').toString();
+      notifyListeners();
+    }
+  }
   AppLanguage get currentLanguage => _currentLanguage;
   String get baseUrl => apiClient.baseUrl;
   String get sessionId => apiClient.sessionId;
@@ -235,11 +317,65 @@ class MotorProvider extends ChangeNotifier {
   bool _isStatusFetchInFlight = false;
   int _pollTickCounter = 0;
 
+  static const String _languagePrefKey = 'selected_app_language';
+
   Future<void> init() async {
+    await _loadSavedLanguage();
+    // Pre-warm greeting audio during splash so Home speaks within < 1s
+    unawaited(getOrFetchGreetingAudio(_currentLanguage.code));
     // Initialize voice engine & start polling immediately without blocking UI
     unawaited(voiceService.init());
     unawaited(_bootstrapData());
     _startPolling();
+  }
+
+  final Map<String, Uint8List> _greetingAudioCache = {};
+
+  Future<Uint8List?> getOrFetchGreetingAudio(String langCode) async {
+    final mem = _greetingAudioCache[langCode];
+    if (mem != null && mem.isNotEmpty) return mem;
+
+    if (!kIsWeb) {
+      try {
+        final cacheFile =
+            File('${Directory.systemTemp.path}/sycon_greeting_$langCode.mp3');
+        if (await cacheFile.exists()) {
+          final diskBytes = await cacheFile.readAsBytes();
+          if (diskBytes.isNotEmpty) {
+            _greetingAudioCache[langCode] = diskBytes;
+            return diskBytes;
+          }
+        }
+      } catch (_) {}
+    }
+
+    try {
+      final greeting = await apiClient.fetchGreeting(language: langCode);
+      final b64 = greeting?['audio_base64']?.toString() ?? '';
+      if (b64.isNotEmpty) {
+        final bytes = base64Decode(b64.trim());
+        if (bytes.isNotEmpty) {
+          _greetingAudioCache[langCode] = bytes;
+          if (!kIsWeb) {
+            try {
+              final cacheFile = File(
+                  '${Directory.systemTemp.path}/sycon_greeting_$langCode.mp3');
+              await cacheFile.writeAsBytes(bytes, flush: true);
+            } catch (_) {}
+          }
+          return bytes;
+        }
+      }
+    } catch (_) {}
+    return null;
+  }
+
+  Future<void> _loadSavedLanguage() async {
+    final loaded = await loadInitialLanguage();
+    if (loaded != _currentLanguage) {
+      _currentLanguage = loaded;
+      notifyListeners();
+    }
   }
 
   Future<void> _bootstrapData() async {
@@ -262,9 +398,10 @@ class MotorProvider extends ChangeNotifier {
       fetchStatus(includeNotifications: _pollTickCounter % 2 == 0);
     });
 
-    // Local countdown ticker between polls (only notifies when value changes)
+    // Local countdown ticker between polls (only runs when autoCycle is enabled)
     _countdownTimer?.cancel();
     _countdownTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
+      if (!_simulatorState.autoCycleEnabled) return;
       if (_simulatorState.nextToggleInSeconds > 0) {
         _simulatorState = _simulatorState.copyWith(
           nextToggleInSeconds: _simulatorState.nextToggleInSeconds - 1,
@@ -305,6 +442,23 @@ class MotorProvider extends ChangeNotifier {
       _finishVoiceSession(forceSubmitIfAvailable: false);
     }
     notifyListeners();
+    unawaited(_saveLanguage(language));
+  }
+
+  Future<void> _saveLanguage(AppLanguage language) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(_languagePrefKey, language.code);
+    } catch (_) {
+      // Ignore SharedPreferences errors (e.g. before cold rebuild)
+    }
+    if (!kIsWeb) {
+      for (final file in await _languageFallbackFiles()) {
+        try {
+          await file.writeAsString(language.code, flush: true);
+        } catch (_) {}
+      }
+    }
   }
 
   void dismissSafetyAlert() {
@@ -348,6 +502,15 @@ class MotorProvider extends ChangeNotifier {
       _simulatorState = state;
       _isBackendOnline = true;
 
+      if (!_disabledInitialAutoCycle && state.autoCycleEnabled) {
+        _disabledInitialAutoCycle = true;
+        _simulatorState = _simulatorState.copyWith(
+          autoCycleEnabled: false,
+          nextToggleInSeconds: 0,
+        );
+        unawaited(apiClient.configureSimulator(autoCycle: false));
+      }
+
       // DETECT POWER CUT WHILE MOTOR WAS RUNNING:
       if (hadMotorRunning &&
           (!state.isPowerAvailable || state.powerStatus == 'UNAVAILABLE')) {
@@ -387,6 +550,9 @@ class MotorProvider extends ChangeNotifier {
       }
       if (includeNotifications || wasOffline) {
         unawaited(fetchNotifications());
+      }
+      if (wasOffline || _backendVersion.isEmpty) {
+        unawaited(fetchCapabilities());
       }
       notifyListeners();
     } catch (e) {
@@ -809,36 +975,87 @@ class MotorProvider extends ChangeNotifier {
   }
 
   // 1. Send Command (via voice transcription or typed text)
-  Future<void> sendCommand(String text) async {
+  Future<void> sendCommand(
+    String text, {
+    bool? confirm,
+    bool fromVoice = false,
+  }) async {
     final trimmed = text.trim();
     if (trimmed.isEmpty) return;
 
     _userTranscript = trimmed;
     _feedbackMessage = 'Processing command...';
+    _assistantState = 'thinking';
     _isLoading = true;
     notifyListeners();
 
     try {
-      final response = await apiClient.sendCommand(trimmed);
+      final commandId =
+          'cmd_${DateTime.now().millisecondsSinceEpoch}_${trimmed.hashCode}';
+      final appContext = <String, dynamic>{
+        'language': _currentLanguage.code,
+        'current_screen': _currentScreen,
+        'selected_motor_id': _selectedMotorId,
+        'is_motor_running': _simulatorState.isMotorRunning,
+        'is_power_available': _simulatorState.isPowerAvailable,
+        'auto_start_enabled': _simulatorState.autoStartEnabled,
+      };
+      final response = await apiClient.sendCommand(
+        trimmed,
+        context: appContext,
+        commandId: commandId,
+        confirm: confirm,
+      );
       final hadMotorRunning = _simulatorState.isMotorRunning;
 
       final minimized = minimizeReply(response.assistantReply, _currentLanguage);
       _simulatorState = response.simulatedState;
       _assistantReply = minimized;
+      _pendingConfirmation = response.pendingConfirmation;
+      _assistantState = response.assistantState;
       _feedbackMessage = _currentLanguage == AppLanguage.marathi
           ? 'माईक दाबा आणि बोला'
           : (_currentLanguage == AppLanguage.hindi ? 'माइक दबाएं और बोलें' : 'Tap mic to speak');
       _isBackendOnline = true;
       _isLoading = false;
 
+      await _handleUiActions(response.uiActions, response.language);
+
+      // Self-voice echo suppression: ensure mic is stopped before speaking
+      if (_isListeningVoice || voiceService.isListening) {
+        _isListeningVoice = false;
+        await voiceService.stopListening();
+      }
+
+      if (response.llmStatus.isNotEmpty) {
+        _llmStatus = response.llmStatus;
+      }
+
       // Check if command result triggered a safety shutdown
+      final needsFollowUpListen =
+          response.assistantState == 'CLARIFICATION_REQUIRED' ||
+          response.assistantState == 'CONFIRMATION_REQUIRED' ||
+          _pendingConfirmation != null;
+
       if (hadMotorRunning && !_simulatorState.isPowerAvailable) {
         _triggerPowerCutSafetyShutdown();
       } else {
         _wasMotorRunning = _simulatorState.isMotorRunning;
+        _assistantState = 'speaking';
+        notifyListeners();
         // Speak assistant reply out loud in user's detected language
-        await voiceService.speakReply(
-            minimized, response.language);
+        // Never retry motor mutation if TTS fails
+        try {
+          await voiceService.speakReply(minimized, response.language);
+        } catch (ttsErr) {
+          debugPrint('TTS playback error (text reply preserved): $ttsErr');
+        }
+        _assistantState = response.assistantState.isNotEmpty &&
+                response.assistantState != 'idle'
+            ? response.assistantState
+            : (_pendingConfirmation != null
+                ? 'CONFIRMATION_REQUIRED'
+                : 'COMPLETED');
       }
 
       if (response.electricalState != null) {
@@ -848,19 +1065,192 @@ class MotorProvider extends ChangeNotifier {
 
       notifyListeners();
 
-      // Refresh audit history
+      // Refresh audit history, electrical settings, and schedules as needed
       await fetchHistory();
+      if (response.operations.any((op) =>
+          op.tool.contains('voltage') ||
+          op.tool.contains('ampere') ||
+          op.tool.contains('dry_run') ||
+          op.tool.contains('settings'))) {
+        await fetchElectricalStatus();
+      }
+      if (response.intent == 'SCHEDULE_TIMER' ||
+          response.operations.any((op) => op.tool.contains('schedule'))) {
+        await fetchSchedules();
+      }
+
+      if (fromVoice && needsFollowUpListen) {
+        await startVoiceListening();
+      }
     } catch (e) {
       _isLoading = false;
+      _assistantState = 'idle';
       // Graceful local simulation fallback if backend isn't running yet
       _handleLocalFallback(trimmed);
       notifyListeners();
     }
   }
 
-  // Fallback simulator if backend is offline
+  Future<void> respondToConfirmation(bool confirm) async {
+    _pendingConfirmation = null;
+    final replyText = confirm
+        ? (_currentLanguage == AppLanguage.marathi
+            ? 'होय'
+            : (_currentLanguage == AppLanguage.hindi ? 'हाँ' : 'yes'))
+        : (_currentLanguage == AppLanguage.marathi
+            ? 'नाही'
+            : (_currentLanguage == AppLanguage.hindi ? 'नहीं' : 'no'));
+    await sendCommand(replyText, confirm: confirm);
+  }
+
+  Future<void> _handleUiActions(List<UIAction> actions, String langCode) async {
+    for (final action in actions) {
+      final type = action.type.toLowerCase();
+      var executed = false;
+      String? errorMsg;
+
+      try {
+        if (type == 'update_app_language' || type == 'set_language') {
+          final code = (action.data['language'] ?? action.screen ?? '')
+              .toString()
+              .toLowerCase();
+          if (code == 'mr' || code == 'marathi') {
+            setLanguage(AppLanguage.marathi);
+            executed = true;
+          } else if (code == 'hi' || code == 'hindi') {
+            setLanguage(AppLanguage.hindi);
+            executed = true;
+          } else if (code == 'en' || code == 'english') {
+            setLanguage(AppLanguage.english);
+            executed = true;
+          } else {
+            errorMsg = 'Unsupported language: $code';
+          }
+        } else if (type == 'navigate_to_screen' || type == 'navigate') {
+          final target =
+              (action.screen ?? action.data['screen']?.toString() ?? '')
+                  .toLowerCase();
+          if (target.contains('home')) {
+            _pendingNavigationTab = 0;
+            executed = true;
+          } else if (target.contains('motor')) {
+            _pendingNavigationTab = 1;
+            executed = true;
+          } else if (target.contains('schedule') || target.contains('timer')) {
+            _pendingNavigationTab = 2;
+            executed = true;
+          } else if (target.contains('analytic') ||
+              target.contains('history') ||
+              target.contains('report')) {
+            _pendingNavigationTab = 3;
+            executed = true;
+          } else if (target.contains('profile') ||
+              target.contains('setting') ||
+              target.contains('protection') ||
+              target.contains('notification') ||
+              target.contains('help') ||
+              target.contains('support')) {
+            _pendingNavigationTab = 4;
+            executed = true;
+          } else {
+            errorMsg = 'Unknown navigation target: $target';
+          }
+        } else if (type == 'update_app_theme' ||
+            type == 'update_notification_preferences' ||
+            type == 'get_support_information' ||
+            type == 'set_speaking_language') {
+          executed = true;
+        }
+      } catch (e) {
+        errorMsg = e.toString();
+      }
+
+      if (action.actionId.isNotEmpty) {
+        final ack = await apiClient.acknowledgeUiAction(
+          actionId: action.actionId,
+          success: executed,
+          error: errorMsg,
+          language: langCode,
+        );
+        if (ack != null) {
+          final reply = ack['assistant_reply']?.toString() ?? '';
+          if (reply.isNotEmpty) {
+            _assistantReply = minimizeReply(reply, _currentLanguage);
+          }
+          final audioB64 = ack['audio_base64']?.toString() ?? '';
+          if (audioB64.isNotEmpty) {
+            await voiceService.playBase64Audio(audioB64);
+          }
+        }
+      }
+    }
+  }
+
+  // Fallback simulator if backend is offline (with multi-turn slot-filling)
   void _handleLocalFallback(String text) {
     final lower = text.toLowerCase();
+
+    // Multi-turn follow-up resolution when user answers a clarifying question
+    if (_pendingFollowUp == 'schedule_timer' &&
+        RegExp(r'[\d०-९]').hasMatch(text)) {
+      _pendingFollowUp = null;
+      final parsed = _parseLocalTimerCommand(text);
+      final entry = ScheduleEntry(
+        id: 'sch_${DateTime.now().millisecondsSinceEpoch}',
+        name: 'Voice Timer Schedule',
+        motorId: 'main',
+        motorName: 'Borewell Pump • 5 HP',
+        startHour: parsed.startHour,
+        startMinute: parsed.startMinute,
+        startIsPm: parsed.startIsPm,
+        stopHour: parsed.stopHour,
+        stopMinute: parsed.stopMinute,
+        stopIsPm: parsed.stopIsPm,
+        days: const {'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'},
+        enabled: true,
+      );
+      _schedules.insert(0, entry);
+      final reply = _currentLanguage == AppLanguage.hindi
+          ? 'मोटर टाइमर ${entry.startFormatted} से ${entry.stopFormatted} तक सेव हो गया है।'
+          : (_currentLanguage == AppLanguage.english
+              ? 'Saved! Motor timer scheduled from ${entry.startFormatted} to ${entry.stopFormatted}.'
+              : 'जतन केले! मोटरचा टायमर ${entry.startFormatted} ते ${entry.stopFormatted} पर्यंत सेट केला आहे.');
+      _emitLocalReply(
+          text, reply, 'SCHEDULE_TIMER', _simulatorState.isMotorRunning);
+      return;
+    }
+
+    if (_pendingFollowUp == 'set_voltage' && RegExp(r'\d').hasMatch(text)) {
+      _pendingFollowUp = null;
+      final nums = RegExp(r'\d{2,3}')
+          .allMatches(text)
+          .map((m) => int.tryParse(m.group(0)!) ?? 0)
+          .toList();
+      final minV = nums.isNotEmpty ? nums.first : 380;
+      final maxV = nums.length >= 2 ? nums[1] : 440;
+      final reply = _currentLanguage == AppLanguage.hindi
+          ? 'वोल्टेज प्रोटेक्शन सीमा ${minV}V से ${maxV}V पर सेट हो गई है।'
+          : (_currentLanguage == AppLanguage.english
+              ? 'Voltage protection range set to ${minV}V – ${maxV}V.'
+              : 'व्होल्टेज संरक्षण मर्यादा ${minV}V ते ${maxV}V सेट केली आहे.');
+      _emitLocalReply(
+          text, reply, 'SET_VOLTAGE_LIMIT', _simulatorState.isMotorRunning);
+      return;
+    }
+
+    if (_pendingFollowUp == 'set_ampere' && RegExp(r'\d').hasMatch(text)) {
+      _pendingFollowUp = null;
+      final match = RegExp(r'\d+(?:\.\d+)?').firstMatch(text);
+      final amps = match?.group(0) ?? '14';
+      final reply = _currentLanguage == AppLanguage.hindi
+          ? 'एम्पीयर ओवरलोड सीमा $amps A पर सेट हो गई है।'
+          : (_currentLanguage == AppLanguage.english
+              ? 'Motor overload limit set to $amps A.'
+              : 'मोटर ओव्हरलोड मर्यादा $amps A वर सेट केली आहे.');
+      _emitLocalReply(
+          text, reply, 'SET_AMPERE_LIMIT', _simulatorState.isMotorRunning);
+      return;
+    }
 
     // Scenario 0: Auto-Start command
     if (lower.contains('auto start') ||
@@ -1120,7 +1510,118 @@ class MotorProvider extends ChangeNotifier {
           ? (_currentLanguage == AppLanguage.hindi ? 'पानी चालू है।' : (_currentLanguage == AppLanguage.english ? 'Water flow is normal.' : 'पाणी व्यवस्थित सुरू आहे.'))
           : (_currentLanguage == AppLanguage.hindi ? 'मोटर बंद है, पानी नहीं है।' : (_currentLanguage == AppLanguage.english ? 'Motor is stopped, no water.' : 'मोटर बंद आहे, पाणी नाही.'));
     }
-    // Scenario 9: General Status Query
+    // Scenario 9: Schedule Timer (asks for time if none spoken; otherwise parses & saves)
+    else if (lower.contains('schedule') ||
+        lower.contains('timer') ||
+        lower.contains('टायमर') ||
+        lower.contains('टाइमर') ||
+        lower.contains('वेळापत्रक')) {
+      final hasDigits = RegExp(r'[\d०-९]').hasMatch(text);
+      if (!hasDigits) {
+        _pendingFollowUp = 'schedule_timer';
+        reply = _currentLanguage == AppLanguage.hindi
+            ? 'आपको किस समय से किस समय तक टाइमर लगाना है? जैसे: 4 से 9 बजे शाम।'
+            : (_currentLanguage == AppLanguage.english
+                ? 'What start and stop time should I set? For example, say "4 to 9 PM".'
+                : 'कोणत्या वेळेपासून कोणत्या वेळेपर्यंत टायमर लावायचा? जसे: संध्याकाळी ४ ते ९.');
+      } else {
+        _pendingFollowUp = null;
+        final parsed = _parseLocalTimerCommand(text);
+        final entry = ScheduleEntry(
+          id: 'sch_${DateTime.now().millisecondsSinceEpoch}',
+          name: 'Voice Timer Schedule',
+          motorId: 'main',
+          motorName: 'Borewell Pump • 5 HP',
+          startHour: parsed.startHour,
+          startMinute: parsed.startMinute,
+          startIsPm: parsed.startIsPm,
+          stopHour: parsed.stopHour,
+          stopMinute: parsed.stopMinute,
+          stopIsPm: parsed.stopIsPm,
+          days: const {'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'},
+          enabled: true,
+        );
+        _schedules.insert(0, entry);
+        reply = _currentLanguage == AppLanguage.hindi
+            ? 'मोटर टाइमर ${entry.startFormatted} से ${entry.stopFormatted} तक सेट हो गया है।'
+            : (_currentLanguage == AppLanguage.english
+                ? 'Motor timer scheduled from ${entry.startFormatted} to ${entry.stopFormatted}.'
+                : 'मोटरचा टायमर ${entry.startFormatted} ते ${entry.stopFormatted} पर्यंत सेट केला आहे.');
+      }
+    }
+    // Scenario 10: Dry Run Protection
+    else if (lower.contains('dry run') ||
+        lower.contains('dry-run') ||
+        lower.contains('ड्राय रन') ||
+        lower.contains('ड्राई रन')) {
+      reply = _currentLanguage == AppLanguage.hindi
+          ? 'ड्राई रन प्रोटेक्शन चालू हो गया है।'
+          : (_currentLanguage == AppLanguage.english
+              ? 'Dry run protection is enabled for the motor.'
+              : 'मोटरसाठी ड्राय रन संरक्षण सुरू केले आहे.');
+    }
+    // Scenario 11: Set Voltage Limit (asks if no numbers spoken)
+    else if (lower.contains('voltage') ||
+        lower.contains('volt') ||
+        lower.contains('व्होल्टेज') ||
+        lower.contains('वोल्टेज')) {
+      if (!RegExp(r'\d').hasMatch(text)) {
+        _pendingFollowUp = 'set_voltage';
+        reply = _currentLanguage == AppLanguage.hindi
+            ? 'कृपया न्यूनतम और अधिकतम वोल्टेज बताएं, जैसे 380 से 440।'
+            : (_currentLanguage == AppLanguage.english
+                ? 'What voltage range should I set? For example, "380 to 440".'
+                : 'किमान आणि कमाल व्होल्टेज मर्यादा सांगा, जसे ३८० ते ४४०.');
+      } else {
+        _pendingFollowUp = null;
+        final nums = RegExp(r'\d{2,3}')
+            .allMatches(text)
+            .map((m) => int.tryParse(m.group(0)!) ?? 0)
+            .toList();
+        final minV = nums.isNotEmpty ? nums.first : 380;
+        final maxV = nums.length >= 2 ? nums[1] : 440;
+        reply = _currentLanguage == AppLanguage.hindi
+            ? 'वोल्टेज प्रोटेक्शन सीमा ${minV}V से ${maxV}V पर सेट हो गई है।'
+            : (_currentLanguage == AppLanguage.english
+                ? 'Voltage protection range set to ${minV}V – ${maxV}V.'
+                : 'व्होल्टेज संरक्षण मर्यादा ${minV}V ते ${maxV}V सेट केली आहे.');
+      }
+    }
+    // Scenario 12: Set Ampere / Current Limit (asks if no number spoken)
+    else if (lower.contains('amp') ||
+        lower.contains('ampere') ||
+        lower.contains('अँपिअर') ||
+        lower.contains('एम्पीयर')) {
+      if (!RegExp(r'\d').hasMatch(text)) {
+        _pendingFollowUp = 'set_ampere';
+        reply = _currentLanguage == AppLanguage.hindi
+            ? 'आपको कितने एम्पीयर की सीमा सेट करनी है? जैसे 14 एम्पीयर।'
+            : (_currentLanguage == AppLanguage.english
+                ? 'How many amperes should I set the overload limit to?'
+                : 'किती अँपिअरची मर्यादा सेट करायची आहे? जसे १४ अँपिअर.');
+      } else {
+        _pendingFollowUp = null;
+        final match = RegExp(r'\d+(?:\.\d+)?').firstMatch(text);
+        final amps = match?.group(0) ?? '14';
+        reply = _currentLanguage == AppLanguage.hindi
+            ? 'एम्पीयर ओवरलोड सीमा $amps A पर सेट हो गई है।'
+            : (_currentLanguage == AppLanguage.english
+                ? 'Motor overload current limit set to $amps A.'
+                : 'मोटर ओव्हरलोड अँपिअर मर्यादा $amps A वर सेट केली आहे.');
+      }
+    }
+    // Scenario 13: How Many Motors
+    else if (lower.contains('how many motor') ||
+        lower.contains('motors') ||
+        lower.contains('किती मोटर') ||
+        lower.contains('कितनी मोटर')) {
+      reply = _currentLanguage == AppLanguage.hindi
+          ? 'आपके खाते में 1 मोटर (बोरवेल पंप 5 HP) जुड़ी हुई है।'
+          : (_currentLanguage == AppLanguage.english
+              ? 'You have 1 connected motor: Borewell Pump 5 HP.'
+              : 'तुमच्या खात्यात १ मोटर (बोअरवेल पंप ५ HP) जोडलेली आहे.');
+    }
+    // Scenario 14: General Status Query
     else if (hasQuestionOrCheck ||
         lower.contains('status') ||
         lower.contains('स्थिती') ||
@@ -1140,6 +1641,12 @@ class MotorProvider extends ChangeNotifier {
           : (_currentLanguage == AppLanguage.english ? 'Understood: "$text"' : 'ठीक आहे! समजले: "$text"');
     }
 
+    _emitLocalReply(
+        text, reply, targetMotor ? 'MOTOR_ON' : 'MOTOR_OFF', targetMotor);
+  }
+
+  void _emitLocalReply(
+      String rawText, String reply, String intent, bool targetMotor) {
     final minimized = minimizeReply(reply, _currentLanguage);
     _simulatorState = _simulatorState.copyWith(
       motorStatus: targetMotor ? 'RUNNING' : 'OFF',
@@ -1149,15 +1656,14 @@ class MotorProvider extends ChangeNotifier {
         ? 'माईक दाबा आणि बोला'
         : (_currentLanguage == AppLanguage.hindi ? 'माइक दबाएं और बोलें' : 'Tap mic to speak');
 
-    // Add local history item
     _history.insert(
       0,
       HistoryEntry(
         id: DateTime.now().millisecondsSinceEpoch,
         timestamp: DateTime.now().toIso8601String(),
-        rawMessage: text,
+        rawMessage: rawText,
         language: _currentLanguage.code,
-        intent: targetMotor ? 'MOTOR_ON' : 'MOTOR_OFF',
+        intent: intent,
         powerStatus: _simulatorState.powerStatus,
         motorStatusBefore: _simulatorState.motorStatus,
         motorStatusAfter: targetMotor ? 'RUNNING' : 'OFF',
@@ -1167,6 +1673,100 @@ class MotorProvider extends ChangeNotifier {
     );
 
     voiceService.speakReply(minimized, _currentLanguage.code);
+  }
+
+  ({
+    int startHour,
+    int startMinute,
+    bool startIsPm,
+    int stopHour,
+    int stopMinute,
+    bool stopIsPm,
+  }) _parseLocalTimerCommand(String raw) {
+    // Normalize Devanagari digits to ASCII
+    const dev = ['०', '१', '२', '३', '४', '५', '६', '७', '८', '९'];
+    var normalized = raw.toLowerCase();
+    for (int i = 0; i < 10; i++) {
+      normalized = normalized.replaceAll(dev[i], '$i');
+    }
+    normalized = normalized.replaceAll('p.m.', 'pm').replaceAll('a.m.', 'am');
+
+    final matches = RegExp(r'(\d{1,2})(?::(\d{2}))?\s*(am|pm)?')
+        .allMatches(normalized)
+        .toList();
+
+    final hasPm = normalized.contains('pm') ||
+        raw.contains('संध्याकाळ') ||
+        raw.contains('सायंकाळ') ||
+        raw.contains('शाम') ||
+        raw.contains('रात्री') ||
+        raw.contains('रात');
+    final hasAm = normalized.contains('am') ||
+        raw.contains('सकाळ') ||
+        raw.contains('सुबह');
+
+    (int, bool) normHour(int h, bool defaultPm) {
+      if (h == 0) return (12, false);
+      if (h > 12 && h <= 23) return (h - 12, true);
+      if (h == 12) return (12, true);
+      return (h.clamp(1, 12), defaultPm);
+    }
+
+    if (matches.length >= 2) {
+      final m1 = matches[0];
+      final m2 = matches[1];
+      final rawH1 = int.tryParse(m1.group(1) ?? '6') ?? 6;
+      final min1 = (int.tryParse(m1.group(2) ?? '0') ?? 0).clamp(0, 59);
+      final tag1 = m1.group(3);
+
+      final rawH2 = int.tryParse(m2.group(1) ?? '10') ?? 10;
+      final min2 = (int.tryParse(m2.group(2) ?? '0') ?? 0).clamp(0, 59);
+      final tag2 = m2.group(3);
+
+      final stopDefaultPm = tag2 == 'pm' || (tag2 == null && hasPm);
+      final startDefaultPm =
+          tag1 == 'pm' || (tag1 == null && hasPm && !hasAm);
+
+      final (sh, spm) = normHour(rawH1, startDefaultPm);
+      final (eh, epm) = normHour(rawH2, stopDefaultPm);
+      return (
+        startHour: sh,
+        startMinute: min1,
+        startIsPm: spm,
+        stopHour: eh,
+        stopMinute: min2,
+        stopIsPm: epm,
+      );
+    } else if (matches.length == 1) {
+      final m1 = matches[0];
+      final rawH1 = int.tryParse(m1.group(1) ?? '6') ?? 6;
+      final min1 = (int.tryParse(m1.group(2) ?? '0') ?? 0).clamp(0, 59);
+      final tag1 = m1.group(3);
+      final (sh, spm) = normHour(rawH1, tag1 == 'pm' || (hasPm && !hasAm));
+      var eh = sh + 4;
+      var epm = spm;
+      if (eh > 12) {
+        eh -= 12;
+        epm = !epm;
+      }
+      return (
+        startHour: sh,
+        startMinute: min1,
+        startIsPm: spm,
+        stopHour: eh,
+        stopMinute: min1,
+        stopIsPm: epm,
+      );
+    }
+
+    return (
+      startHour: 6,
+      startMinute: 0,
+      startIsPm: false,
+      stopHour: 10,
+      stopMinute: 0,
+      stopIsPm: false,
+    );
   }
 
   // 2. Voice Listening & Lifecycle Management
@@ -1282,7 +1882,7 @@ class MotorProvider extends ChangeNotifier {
     _pendingVoiceTranscript = '';
 
     if (forceSubmitIfAvailable && text.isNotEmpty) {
-      await sendCommand(text);
+      await sendCommand(text, fromVoice: true);
     } else {
       _feedbackMessage = 'Tap to speak';
       notifyListeners();
@@ -1321,6 +1921,12 @@ class MotorProvider extends ChangeNotifier {
         activeFaults: const ['POWER_OUTAGE_TRIP'],
       );
       _currentScenarioId = 'V06';
+      notifyListeners();
+    } else if (powerStatus == 'AVAILABLE') {
+      _simulatorState = _simulatorState.copyWith(
+        powerStatus: 'AVAILABLE',
+        autoCycleEnabled: autoCycle ?? _simulatorState.autoCycleEnabled,
+      );
       notifyListeners();
     }
 

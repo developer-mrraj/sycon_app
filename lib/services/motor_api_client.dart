@@ -15,7 +15,7 @@ class MotorApiClient {
         sessionId = sessionId ?? _generateSessionId();
 
   static String _defaultBaseUrl() {
-    return 'https://smart-motor-assistant.onrender.com';
+    return 'http://192.168.1.6:8080';
   }
 
   static String _generateSessionId() {
@@ -55,13 +55,24 @@ class MotorApiClient {
   }
 
   // 1. Send Command (Voice transcription or typed text)
-  Future<ChatResponse> sendCommand(String text) async {
+  Future<ChatResponse> sendCommand(
+    String text, {
+    Map<String, dynamic>? context,
+    String? commandId,
+    bool? confirm,
+  }) async {
     final uri = Uri.parse('$_baseUrl/api/v1/assistant/chat');
+    final payload = <String, dynamic>{
+      'message': text,
+      if (context != null) 'context': context,
+      if (commandId != null && commandId.isNotEmpty) 'command_id': commandId,
+      if (confirm != null) 'confirm': confirm,
+    };
     final response = await http
         .post(
           uri,
           headers: _headers({'Content-Type': 'application/json; charset=utf-8'}),
-          body: jsonEncode({'message': text}),
+          body: jsonEncode(payload),
         )
         .timeout(const Duration(seconds: 10));
 
@@ -456,6 +467,8 @@ class MotorApiClient {
             body: jsonEncode({
               'text': text,
               'language': language,
+              'gender': 'male',
+              'voice_id': 'pNInz6obpgDQGcFmaJgB',
             }),
           )
           .timeout(const Duration(seconds: 12));
@@ -483,6 +496,77 @@ class MotorApiClient {
       return false;
     } catch (_) {
       return false;
+    }
+  }
+
+  // 25. Fetch localized Namaste greeting + backend male MP3 (GET /api/v1/assistant/greeting)
+  Future<Map<String, dynamic>?> fetchGreeting({
+    String language = 'mr',
+  }) async {
+    try {
+      final uri =
+          Uri.parse('$_baseUrl/api/v1/assistant/greeting?language=$language');
+      final response = await http
+          .get(uri, headers: _headers())
+          .timeout(const Duration(seconds: 8));
+      if (response.statusCode == 200) {
+        return Map<String, dynamic>.from(
+          jsonDecode(utf8.decode(response.bodyBytes)),
+        );
+      }
+      return null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  // 26. Acknowledge UI action execution back to backend (POST /api/v1/assistant/ui-ack)
+  Future<Map<String, dynamic>?> acknowledgeUiAction({
+    required String actionId,
+    required bool success,
+    String? error,
+    String language = 'mr',
+  }) async {
+    try {
+      final uri = Uri.parse('$_baseUrl/api/v1/assistant/ui-ack');
+      final response = await http
+          .post(
+            uri,
+            headers: _headers({'Content-Type': 'application/json; charset=utf-8'}),
+            body: jsonEncode({
+              'action_id': actionId,
+              'success': success,
+              if (error != null && error.isNotEmpty) 'error': error,
+              'language': language,
+            }),
+          )
+          .timeout(const Duration(seconds: 10));
+      if (response.statusCode == 200) {
+        return Map<String, dynamic>.from(
+          jsonDecode(utf8.decode(response.bodyBytes)),
+        );
+      }
+      return null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  // 27. Verify backend version, LLM status, and registered capabilities (GET /api/v1/assistant/capabilities)
+  Future<Map<String, dynamic>?> getAssistantCapabilities() async {
+    try {
+      final uri = Uri.parse('$_baseUrl/api/v1/assistant/capabilities');
+      final response = await http
+          .get(uri, headers: _headers())
+          .timeout(const Duration(seconds: 5));
+      if (response.statusCode == 200) {
+        return Map<String, dynamic>.from(
+          jsonDecode(utf8.decode(response.bodyBytes)),
+        );
+      }
+      return null;
+    } catch (_) {
+      return null;
     }
   }
 }
