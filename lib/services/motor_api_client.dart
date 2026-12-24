@@ -9,10 +9,14 @@ import '../models/schedule_entry.dart';
 class MotorApiClient {
   String _baseUrl;
   String sessionId;
+  final http.Client _client;
 
-  MotorApiClient({String? baseUrl, String? sessionId})
+  MotorApiClient({String? baseUrl, String? sessionId, http.Client? httpClient})
       : _baseUrl = sanitizeUrl(baseUrl ?? _defaultBaseUrl()),
-        sessionId = sessionId ?? _generateSessionId();
+        sessionId = sessionId ?? _generateSessionId(),
+        _client = httpClient ?? http.Client();
+
+  void close() => _client.close();
 
   static String _defaultBaseUrl() {
     return 'https://smart-motor-assistant.onrender.com';
@@ -68,7 +72,7 @@ class MotorApiClient {
       if (commandId != null && commandId.isNotEmpty) 'command_id': commandId,
       if (confirm != null) 'confirm': confirm,
     };
-    final response = await http
+    final response = await _client
         .post(
           uri,
           headers: _headers({'Content-Type': 'application/json; charset=utf-8'}),
@@ -87,7 +91,7 @@ class MotorApiClient {
   // 2. Poll Simulation Status (Motor, Power, Countdown)
   Future<SimulatorState> getStatus() async {
     final uri = Uri.parse('$_baseUrl/api/v1/simulation/status');
-    final response = await http
+    final response = await _client
         .get(uri, headers: _headers())
         .timeout(const Duration(seconds: 5));
 
@@ -102,7 +106,7 @@ class MotorApiClient {
   // 3. Fetch Command & Safety Trip History
   Future<List<HistoryEntry>> getHistory({int limit = 20}) async {
     final uri = Uri.parse('$_baseUrl/api/v1/assistant/history?limit=$limit');
-    final response = await http
+    final response = await _client
         .get(uri, headers: _headers())
         .timeout(const Duration(seconds: 8));
 
@@ -134,7 +138,7 @@ class MotorApiClient {
     }
 
     final uri = Uri.parse('$_baseUrl/api/v1/simulation/config');
-    final response = await http
+    final response = await _client
         .post(
           uri,
           headers: _headers({'Content-Type': 'application/json'}),
@@ -150,7 +154,7 @@ class MotorApiClient {
   // 5. Clear History on Backend
   Future<void> clearHistory() async {
     final uri = Uri.parse('$_baseUrl/api/v1/assistant/history');
-    final response = await http
+    final response = await _client
         .delete(uri, headers: _headers())
         .timeout(const Duration(seconds: 5));
     if (response.statusCode != 200 && response.statusCode != 204) {
@@ -161,7 +165,7 @@ class MotorApiClient {
   // 6. Reset Simulation to default state (Scenario V01)
   Future<Map<String, dynamic>> resetSimulation() async {
     final uri = Uri.parse('$_baseUrl/api/v1/simulation/reset');
-    final response = await http
+    final response = await _client
         .post(uri, headers: _headers())
         .timeout(const Duration(seconds: 5));
     if (response.statusCode == 200) {
@@ -176,7 +180,7 @@ class MotorApiClient {
   // 7. Get Notifications
   Future<NotificationsResponse> getNotifications({int limit = 50}) async {
     final uri = Uri.parse('$_baseUrl/api/v1/notifications?limit=$limit');
-    final response = await http
+    final response = await _client
         .get(uri, headers: _headers())
         .timeout(const Duration(seconds: 5));
     if (response.statusCode == 200) {
@@ -190,7 +194,7 @@ class MotorApiClient {
   // 8. Mark all Notifications as Read
   Future<void> markNotificationsRead() async {
     final uri = Uri.parse('$_baseUrl/api/v1/notifications/read');
-    final response = await http
+    final response = await _client
         .post(uri, headers: _headers())
         .timeout(const Duration(seconds: 5));
     if (response.statusCode != 200 && response.statusCode != 204) {
@@ -202,7 +206,7 @@ class MotorApiClient {
   // 9. Clear Notifications
   Future<void> clearNotifications() async {
     final uri = Uri.parse('$_baseUrl/api/v1/notifications/clear');
-    final response = await http
+    final response = await _client
         .post(uri, headers: _headers())
         .timeout(const Duration(seconds: 5));
     if (response.statusCode != 200 && response.statusCode != 204) {
@@ -216,7 +220,7 @@ class MotorApiClient {
     final Map<String, dynamic> body = {};
     if (enabled != null) body['enabled'] = enabled;
 
-    final response = await http
+    final response = await _client
         .post(
           uri,
           headers: _headers({'Content-Type': 'application/json; charset=utf-8'}),
@@ -234,7 +238,7 @@ class MotorApiClient {
   // 11. Live 3-Phase Electrical Diagnostics State (GET /api/v1/diagnostics/status)
   Future<ElectricalState> getElectricalStatus() async {
     final uri = Uri.parse('$_baseUrl/api/v1/diagnostics/status');
-    final response = await http
+    final response = await _client
         .get(uri, headers: _headers())
         .timeout(const Duration(seconds: 5));
 
@@ -249,7 +253,7 @@ class MotorApiClient {
   // 12. List Simulation Scenarios V01–V15 (GET /api/v1/simulation/scenarios)
   Future<List<ScenarioItem>> getScenarios() async {
     final uri = Uri.parse('$_baseUrl/api/v1/simulation/scenarios');
-    final response = await http
+    final response = await _client
         .get(uri, headers: _headers())
         .timeout(const Duration(seconds: 5));
 
@@ -265,7 +269,7 @@ class MotorApiClient {
   // 13. Inject Simulation Scenario (POST /api/v1/simulation/scenarios)
   Future<ElectricalState> setScenario(String scenarioId) async {
     final uri = Uri.parse('$_baseUrl/api/v1/simulation/scenarios');
-    final response = await http
+    final response = await _client
         .post(
           uri,
           headers: _headers({'Content-Type': 'application/json'}),
@@ -285,7 +289,7 @@ class MotorApiClient {
   // 14. Check 3-Phase Availability (GET/POST /api/v1/diagnostics/check-phases)
   Future<Map<String, dynamic>> checkPhases() async {
     final uri = Uri.parse('$_baseUrl/api/v1/diagnostics/check-phases');
-    final response = await http
+    final response = await _client
         .get(uri, headers: _headers())
         .timeout(const Duration(seconds: 5));
 
@@ -299,7 +303,7 @@ class MotorApiClient {
   // 15. Check Voltage Thresholds (GET/POST /api/v1/diagnostics/check-voltage)
   Future<Map<String, dynamic>> checkVoltage() async {
     final uri = Uri.parse('$_baseUrl/api/v1/diagnostics/check-voltage');
-    final response = await http
+    final response = await _client
         .get(uri, headers: _headers())
         .timeout(const Duration(seconds: 5));
 
@@ -313,7 +317,7 @@ class MotorApiClient {
   // 16. Check Voltage Imbalance (GET/POST /api/v1/diagnostics/check-imbalance)
   Future<Map<String, dynamic>> checkImbalance() async {
     final uri = Uri.parse('$_baseUrl/api/v1/diagnostics/check-imbalance');
-    final response = await http
+    final response = await _client
         .get(uri, headers: _headers())
         .timeout(const Duration(seconds: 5));
 
@@ -334,7 +338,7 @@ class MotorApiClient {
     if (intent != null) body['intent'] = intent;
     if (target != null) body['target'] = target;
 
-    final response = await http
+    final response = await _client
         .post(
           uri,
           headers: _headers({'Content-Type': 'application/json'}),
@@ -352,7 +356,7 @@ class MotorApiClient {
   // 18. List Motor Schedules (GET /api/v1/schedules)
   Future<List<ScheduleEntry>> getSchedules() async {
     final uri = Uri.parse('$_baseUrl/api/v1/schedules');
-    final response = await http
+    final response = await _client
         .get(uri, headers: _headers())
         .timeout(const Duration(seconds: 5));
 
@@ -373,7 +377,7 @@ class MotorApiClient {
     bool activateImmediately = false,
   }) async {
     final uri = Uri.parse('$_baseUrl/api/v1/schedules');
-    final response = await http
+    final response = await _client
         .post(
           uri,
           headers: _headers({'Content-Type': 'application/json; charset=utf-8'}),
@@ -397,7 +401,7 @@ class MotorApiClient {
   // 20. Toggle Schedule Enabled (POST /api/v1/schedules/toggle)
   Future<List<ScheduleEntry>> toggleSchedule(String id, bool enabled) async {
     final uri = Uri.parse('$_baseUrl/api/v1/schedules/toggle');
-    final response = await http
+    final response = await _client
         .post(
           uri,
           headers: _headers({'Content-Type': 'application/json'}),
@@ -419,7 +423,7 @@ class MotorApiClient {
   // 21. Delete Schedule (POST /api/v1/schedules/delete)
   Future<List<ScheduleEntry>> deleteSchedule(String id) async {
     final uri = Uri.parse('$_baseUrl/api/v1/schedules/delete');
-    final response = await http
+    final response = await _client
         .post(
           uri,
           headers: _headers({'Content-Type': 'application/json'}),
@@ -441,7 +445,7 @@ class MotorApiClient {
   // 22. Fetch Live Analytics (GET /api/v1/analytics?range=today|7d|30d)
   Future<AnalyticsData> getAnalytics({String range = 'today'}) async {
     final uri = Uri.parse('$_baseUrl/api/v1/analytics?range=$range');
-    final response = await http
+    final response = await _client
         .get(uri, headers: _headers())
         .timeout(const Duration(seconds: 6));
 
@@ -460,10 +464,10 @@ class MotorApiClient {
   }) async {
     try {
       final uri = Uri.parse('$_baseUrl/api/v1/tts');
-      final response = await http
+      final response = await _client
           .post(
             uri,
-            headers: _headers(),
+            headers: _headers({'Content-Type': 'application/json; charset=utf-8'}),
             body: jsonEncode({
               'text': text,
               'language': language,
@@ -486,7 +490,7 @@ class MotorApiClient {
   Future<bool> isCloudTtsConfigured() async {
     try {
       final uri = Uri.parse('$_baseUrl/api/v1/tts/status');
-      final response = await http
+      final response = await _client
           .get(uri, headers: _headers())
           .timeout(const Duration(seconds: 4));
       if (response.statusCode == 200) {
@@ -506,7 +510,7 @@ class MotorApiClient {
     try {
       final uri =
           Uri.parse('$_baseUrl/api/v1/assistant/greeting?language=$language');
-      final response = await http
+      final response = await _client
           .get(uri, headers: _headers())
           .timeout(const Duration(seconds: 8));
       if (response.statusCode == 200) {
@@ -529,7 +533,7 @@ class MotorApiClient {
   }) async {
     try {
       final uri = Uri.parse('$_baseUrl/api/v1/assistant/ui-ack');
-      final response = await http
+      final response = await _client
           .post(
             uri,
             headers: _headers({'Content-Type': 'application/json; charset=utf-8'}),
@@ -556,7 +560,7 @@ class MotorApiClient {
   Future<Map<String, dynamic>?> getAssistantCapabilities() async {
     try {
       final uri = Uri.parse('$_baseUrl/api/v1/assistant/capabilities');
-      final response = await http
+      final response = await _client
           .get(uri, headers: _headers())
           .timeout(const Duration(seconds: 5));
       if (response.statusCode == 200) {
@@ -582,7 +586,7 @@ class MotorApiClient {
       try {
         final uri = Uri.parse('$candidate/health');
         final res =
-            await http.get(uri).timeout(const Duration(milliseconds: 1200));
+            await _client.get(uri).timeout(const Duration(milliseconds: 1200));
         if (res.statusCode == 200) {
           _baseUrl = candidate;
           return true;

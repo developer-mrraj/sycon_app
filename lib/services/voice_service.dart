@@ -96,6 +96,7 @@ class VoiceService {
           IosTextToSpeechAudioMode.defaultMode,
         );
       }
+      await _audioPlayer.setVolume(1.0);
     } catch (e) {
       debugPrint('TTS Initialization error: $e');
     }
@@ -177,7 +178,7 @@ class VoiceService {
           listenMode: ListenMode.dictation, // Dictation allows full phrases and sentences
           partialResults: true,
           cancelOnError: false,
-          pauseFor: const Duration(milliseconds: 2500), // Comfortable 2.5s pause tolerance
+          pauseFor: const Duration(milliseconds: 1500), // Responsive 1.5s pause tolerance
           listenFor: const Duration(seconds: 30),
           localeId: localeId,
           contextualPhrases: const [
@@ -236,17 +237,20 @@ class VoiceService {
     }
   }
 
+  Future<void> _playMp3Bytes(Uint8List bytes) async {
+    await stopTts();
+    await _audioPlayer.play(BytesSource(bytes));
+    await _audioPlayer.onPlayerComplete.first.timeout(
+      const Duration(seconds: 15),
+      onTimeout: () {},
+    );
+  }
+
   /// Play raw MP3 bytes directly (instant playback from cache or backend).
   Future<void> playAudioBytes(Uint8List bytes) async {
     if (!isTtsEnabled || bytes.isEmpty) return;
     try {
-      await stopTts();
-      await _audioPlayer.setVolume(1.0);
-      await _audioPlayer.play(BytesSource(bytes));
-      await _audioPlayer.onPlayerComplete.first.timeout(
-        const Duration(seconds: 15),
-        onTimeout: () {},
-      );
+      await _playMp3Bytes(bytes);
     } catch (e) {
       debugPrint('Error playing audio bytes: $e');
     }
@@ -305,13 +309,7 @@ class VoiceService {
           }
         }
         if (mp3Bytes != null && mp3Bytes.isNotEmpty) {
-          await stopTts();
-          await _audioPlayer.setVolume(1.0);
-          await _audioPlayer.play(BytesSource(mp3Bytes));
-          await _audioPlayer.onPlayerComplete.first.timeout(
-            const Duration(seconds: 15),
-            onTimeout: () {},
-          );
+          await _playMp3Bytes(mp3Bytes);
           return;
         }
       }

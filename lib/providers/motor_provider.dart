@@ -2061,9 +2061,9 @@ class MotorProvider extends ChangeNotifier {
         _feedbackMessage = partialWords;
         notifyListeners();
 
-        // 2-second silence timer: automatically submit after 2 seconds of pause
+        // 1.1-second silence timer: submit promptly after user finishes speaking
         _silenceTimer?.cancel();
-        _silenceTimer = Timer(const Duration(milliseconds: 2000), () {
+        _silenceTimer = Timer(const Duration(milliseconds: 1100), () {
           if (_isListeningVoice && _pendingVoiceTranscript.trim().isNotEmpty) {
             _finishVoiceSession(forceSubmitIfAvailable: true);
           }
@@ -2231,6 +2231,7 @@ class MotorProvider extends ChangeNotifier {
     _silenceTimer?.cancel();
     voiceService.stopListening();
     voiceService.stopTts();
+    apiClient.close();
     super.dispose();
   }
 }
