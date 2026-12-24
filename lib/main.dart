@@ -5,11 +5,12 @@ import 'package:provider/provider.dart';
 import 'constants/app_colors.dart';
 import 'constants/app_text_styles.dart';
 import 'constants/responsive_utils.dart';
+import 'models/motor_state.dart' show AppLanguage;
 import 'providers/motor_provider.dart';
 import 'screens/main_scaffold.dart';
 import 'screens/splash_screen.dart';
 
-void main() {
+Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   SystemChrome.setSystemUIOverlayStyle(
     const SystemUiOverlayStyle(
@@ -21,17 +22,20 @@ void main() {
     ),
   );
 
-  runApp(const SmartMotorApp());
+  final savedLanguage = await MotorProvider.loadInitialLanguage();
+  runApp(SmartMotorApp(initialLanguage: savedLanguage));
 }
 
 class SmartMotorApp extends StatelessWidget {
   final MotorProvider? motorProvider;
   final bool skipAuth;
+  final AppLanguage initialLanguage;
 
   const SmartMotorApp({
     super.key,
     this.motorProvider,
     this.skipAuth = false,
+    this.initialLanguage = AppLanguage.marathi,
   });
 
   @override
@@ -42,7 +46,9 @@ class SmartMotorApp extends StatelessWidget {
       splitScreenMode: true,
       builder: (context, _) {
         return ChangeNotifierProvider<MotorProvider>(
-          create: (_) => motorProvider ?? (MotorProvider()..init()),
+          create: (_) =>
+              motorProvider ??
+              (MotorProvider(initialLanguage: initialLanguage)..init()),
           child: MaterialApp(
             title: 'SYCON AGRO CONTROLS · Smart Motor',
             debugShowCheckedModeBanner: false,

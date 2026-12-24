@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io' show Platform;
 import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/foundation.dart';
@@ -11,9 +12,12 @@ class VoiceService {
   bool _speechEnabled = false;
   bool isTtsEnabled = true;
 
-  /// When true, attempts ElevenLabs human voice via the Go backend (/api/v1/tts)
-  /// and automatically falls back to on-device flutter_tts if unavailable.
+  /// Uses the backend ElevenLabs male voice (/api/v1/tts) exclusively.
   bool useHumanVoice = true;
+
+  /// Falls back to male-pitched on-device TTS when backend ElevenLabs is
+  /// unconfigured (`ELEVENLABS_API_KEY` missing) or offline.
+  bool allowDeviceTtsFallback = true;
 
   /// Optional callback wired by MotorProvider to fetch MP3 bytes from /api/v1/tts.
   Future<Uint8List?> Function(String text, String languageCode)? cloudTtsFetcher;
@@ -77,7 +81,8 @@ class VoiceService {
     }
 
     try {
-      await _tts.setPitch(1.0);
+      await _tts.awaitSpeakCompletion(true);
+      await _tts.setPitch(0.50);
       await _tts.setVolume(1.0); // 100% full volume for public / outdoor hearing
       await _tts.setSpeechRate(effectiveSpeechRate); // Calm, slow broadcast rate
 
@@ -231,6 +236,33 @@ class VoiceService {
     }
   }
 
+  /// Play raw MP3 bytes directly (instant playback from cache or backend).
+  Future<void> playAudioBytes(Uint8List bytes) async {
+    if (!isTtsEnabled || bytes.isEmpty) return;
+    try {
+      await stopTts();
+      await _audioPlayer.setVolume(1.0);
+      await _audioPlayer.play(BytesSource(bytes));
+      await _audioPlayer.onPlayerComplete.first.timeout(
+        const Duration(seconds: 15),
+        onTimeout: () {},
+      );
+    } catch (e) {
+      debugPrint('Error playing audio bytes: $e');
+    }
+  }
+
+  /// Play a base64-encoded MP3 returned by /api/v1/assistant/greeting or /voice.
+  Future<void> playBase64Audio(String base64Audio) async {
+    if (!isTtsEnabled || base64Audio.trim().isEmpty) return;
+    try {
+      final bytes = base64Decode(base64Audio.trim());
+      await playAudioBytes(bytes);
+    } catch (e) {
+      debugPrint('Error playing base64 audio: $e');
+    }
+  }
+
   /// Speak assistant reply in user's detected language at calm, clear public-announcement pace
   Future<void> speakReply(String text, String languageCode) async {
     if (!isTtsEnabled || text.trim().isEmpty) return;
@@ -259,27 +291,158 @@ class VoiceService {
     try {
       final cleanText = _cleanTextForSpeech(text, ttsLocale);
 
-      // 1. Prefer natural ElevenLabs human voice via Go backend when available
+      // 1. Use backend ElevenLabs male voice via Go backend
       if (useHumanVoice && cloudTtsFetcher != null) {
         final mp3Bytes = await cloudTtsFetcher!(cleanText, ttsLocale);
         if (mp3Bytes != null && mp3Bytes.isNotEmpty) {
           await stopTts();
           await _audioPlayer.setVolume(1.0);
           await _audioPlayer.play(BytesSource(mp3Bytes));
+          await _audioPlayer.onPlayerComplete.first.timeout(
+            const Duration(seconds: 15),
+            onTimeout: () {},
+          );
           return;
         }
       }
 
-      // 2. Graceful fallback to on-device flutter_tts
+      // 2. Do not fall back to on-device TTS unless explicitly enabled
+      if (!allowDeviceTtsFallback) return;
+
       await _tts.setLanguage(ttsLocale);
+      final foundMale = await _selectMaleVoice(ttsLocale);
       await _tts.setVolume(1.0); // Full volume for public hearing
-      await _tts.setPitch(1.0);
+      // On iOS/Android, if no native male voice is installed (e.g. mr-IN/hi-IN),
+      // 0.50 is the minimum pitch multiplier and shifts the voice down a full octave.
+      await _tts.setPitch(foundMale ? 0.72 : 0.50);
       await _tts.setSpeechRate(effectiveSpeechRate);
 
       await _tts.speak(cleanText);
     } catch (e) {
       debugPrint('Error speaking reply: $e');
     }
+  }
+
+  final Map<String, Map<String, String>?> _maleVoiceCache = {};
+
+  Future<bool> _selectMaleVoice(String ttsLocale) async {
+    try {
+      if (_maleVoiceCache.containsKey(ttsLocale)) {
+        final cached = _maleVoiceCache[ttsLocale];
+        if (cached != null) {
+          await _tts.setVoice(cached);
+          return true;
+        }
+        return false;
+      }
+
+      final rawVoices = await _tts.getVoices;
+      if (rawVoices is! List) return false;
+
+      final langPrefix = ttsLocale.split('-').first.toLowerCase();
+      const maleHints = [
+        'male',
+        'man',
+        'rishi',
+        'neel',
+        'ajay',
+        'madhur',
+        'hemant',
+        'prabhat',
+        'ravi',
+        'suresh',
+        'aarav',
+        'kabir',
+        'arjun',
+        'david',
+        'mark',
+        'george',
+        'daniel',
+        'alex',
+        '-mrd',
+        '-mre',
+        '-hie',
+        '-hid',
+        '-end',
+        '-ene',
+        'in-x-mrd',
+        'in-x-mre',
+        'in-x-hie',
+        'in-x-hid',
+        'in-x-end',
+        'in-x-ene',
+      ];
+      const femaleHints = [
+        'female',
+        'woman',
+        'lekha',
+        'ananya',
+        'isha',
+        'swara',
+        'heera',
+        'kalpana',
+        'veena',
+        'samantha',
+        'karen',
+        'zira',
+        'hazel',
+        '-mrb',
+        '-mrc',
+        '-mrf',
+        '-hia',
+        '-hic',
+        '-ena',
+        '-enc',
+        'in-x-mrb',
+        'in-x-mrc',
+        'in-x-mrf',
+        'in-x-hia',
+        'in-x-hic',
+        'in-x-ena',
+        'in-x-enc',
+      ];
+
+      Map<String, String>? bestVoice;
+      int bestScore = 0;
+
+      for (final item in rawVoices) {
+        if (item is! Map) continue;
+        final name = item['name']?.toString() ?? '';
+        final locale = item['locale']?.toString() ?? '';
+        final gender = item['gender']?.toString().toLowerCase() ?? '';
+        if (name.isEmpty || locale.isEmpty) continue;
+
+        final locLower = locale.toLowerCase();
+        if (!locLower.startsWith(langPrefix)) continue;
+
+        int score = 0;
+        if (gender == 'male') score += 100;
+        if (gender == 'female') score -= 100;
+
+        final nameLower = name.toLowerCase();
+        for (final h in maleHints) {
+          if (nameLower.contains(h)) score += 50;
+        }
+        for (final h in femaleHints) {
+          if (nameLower.contains(h)) score -= 100;
+        }
+        if (locLower == ttsLocale.toLowerCase()) score += 10;
+
+        if (score > bestScore) {
+          bestScore = score;
+          bestVoice = {'name': name, 'locale': locale};
+        }
+      }
+
+      _maleVoiceCache[ttsLocale] = bestVoice;
+      if (bestVoice != null) {
+        await _tts.setVoice(bestVoice);
+        return true;
+      }
+    } catch (e) {
+      debugPrint('Voice selection error: $e');
+    }
+    return false;
   }
 
   /// Cleans and formats speech text for optimal audio comprehension:

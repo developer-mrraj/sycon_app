@@ -5,8 +5,8 @@ import '../constants/app_text_styles.dart';
 import '../constants/app_translations.dart';
 import '../models/motor_models.dart';
 import '../models/motor_state.dart';
-import '../widgets/animated_pump_view.dart';
-import '../widgets/quick_commands_bar.dart';
+import '../widgets/app_screen_background.dart';
+import '../widgets/motor_video_stage.dart';
 
 class HomeDashboardScreen extends StatelessWidget {
   final MotorStateData state;
@@ -27,6 +27,7 @@ class HomeDashboardScreen extends StatelessWidget {
   final ValueChanged<int> onNavigateTab;
   final VoidCallback onOpenDetails;
   final VoidCallback onOpenProtection;
+  final VoidCallback? onPowerToggle;
 
   const HomeDashboardScreen({
     super.key,
@@ -48,6 +49,7 @@ class HomeDashboardScreen extends StatelessWidget {
     required this.onNavigateTab,
     required this.onOpenDetails,
     required this.onOpenProtection,
+    this.onPowerToggle,
   });
 
   double get _avgVoltage {
@@ -88,8 +90,7 @@ class HomeDashboardScreen extends StatelessWidget {
     final cycleDenom = cycleIntervalSeconds <= 0 ? 30 : cycleIntervalSeconds;
     final progress = (nextToggleInSeconds / cycleDenom).clamp(0.0, 1.0);
 
-    return Container(
-      color: AppColors.surface,
+    return AppScreenBackground(
       child: SingleChildScrollView(
         physics: const BouncingScrollPhysics(),
         padding: const EdgeInsets.fromLTRB(14, 12, 14, 120),
@@ -320,187 +321,130 @@ class HomeDashboardScreen extends StatelessWidget {
 
                   const SizedBox(height: 10),
 
-                  // Compact R / Y / B live phase bulb indicators (no duplicate voltage text)
-                  SingleChildScrollView(
-                    scrollDirection: Axis.horizontal,
-                    physics: const BouncingScrollPhysics(),
-                    child: Row(
-                      children: [
-                        _MiniPhasePill(
-                          label: 'R',
-                          isLive: _rLive,
-                          color: const Color(0xFFEF4444),
-                        ),
-                        const SizedBox(width: 6),
-                        _MiniPhasePill(
-                          label: 'Y',
-                          isLive: _yLive,
-                          color: const Color(0xFFF59E0B),
-                        ),
-                        const SizedBox(width: 6),
-                        _MiniPhasePill(
-                          label: 'B',
-                          isLive: _bLive,
-                          color: const Color(0xFF2563EB),
-                        ),
-                        const SizedBox(width: 6),
-                        Container(
+                  // Neat RGB live indicator lights + phase status
+                  Row(
+                    children: [
+                      _MiniPhasePill(
+                        label: 'R',
+                        isLive: _rLive,
+                        color: const Color(0xFFEF4444),
+                      ),
+                      const SizedBox(width: 6),
+                      _MiniPhasePill(
+                        label: 'B',
+                        isLive: _bLive,
+                        color: const Color(0xFF2563EB),
+                      ),
+                      const SizedBox(width: 6),
+                      _MiniPhasePill(
+                        label: 'G',
+                        isLive: _yLive,
+                        color: const Color(0xFF10B981),
+                      ),
+                      const Spacer(),
+                      InkWell(
+                        onTap: onPowerToggle,
+                        borderRadius: BorderRadius.circular(999),
+                        child: AnimatedContainer(
+                          duration: const Duration(milliseconds: 200),
                           padding: const EdgeInsets.symmetric(
-                              horizontal: 9, vertical: 5),
+                              horizontal: 9, vertical: 4),
                           decoration: BoxDecoration(
                             color: isPowerCut
                                 ? AppColors.warningLight
-                                : AppColors.surfaceContainerLow,
+                                : AppColors.activeGreenSoft,
                             borderRadius: BorderRadius.circular(999),
                             border: Border.all(
                               color: isPowerCut
                                   ? AppColors.primaryFixedDim
-                                  : AppColors.borderLight,
+                                  : const Color(0xFFA7F3D0),
                             ),
                           ),
-                          child: Text(
-                            isPowerCut
-                                ? '${strings.powerCutShort} · ${electricalState?.scenarioId ?? 'V06'}'
-                                : '$livePhases/3 ${strings.phaseWord} · ${electricalState?.scenarioId ?? 'V01'}',
-                            style: AppTextStyles.chipLabel(
-                              language: state.language,
-                              fontSize: 10.5,
-                              fontWeight: FontWeight.w800,
-                              color: isPowerCut
-                                  ? AppColors.warningDarkRed
-                                  : AppColors.headingSlate,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-
-                  const SizedBox(height: 10),
-
-                  // Center Stage: Pump Photo + Live Countdown Donut Ring
-                  Row(
-                    children: [
-                      Expanded(
-                        flex: 7,
-                        child: AnimatedPumpView(
-                          isRunning: isRunning,
-                          height: 142,
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        flex: 4,
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            SizedBox(
-                              width: 96,
-                              height: 96,
-                              child: CustomPaint(
-                                painter: _DonutRingPainter(
-                                  progress: isRunning
-                                      ? progress
-                                      : (isPowerCut ? 0 : 0.15),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                Icons.power_settings_new_rounded,
+                                size: 12,
+                                color: isPowerCut
+                                    ? AppColors.warningDarkRed
+                                    : AppColors.activeGreenDark,
+                              ),
+                              const SizedBox(width: 4),
+                              Text(
+                                isPowerCut
+                                    ? strings.powerCutShort
+                                    : strings.powerOnLabel,
+                                style: TextStyle(
+                                  fontSize: 10,
+                                  fontWeight: FontWeight.w800,
                                   color: isPowerCut
-                                      ? AppColors.warningRed
-                                      : (isRunning
-                                          ? AppColors.activeGreen
-                                          : AppColors.mutedSlate),
-                                ),
-                                child: Center(
-                                  child: Column(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      Text(
-                                        strings.nextLabel,
-                                        style: AppTextStyles.subtitle(
-                                          language: state.language,
-                                          fontSize: 9.5,
-                                          fontWeight: FontWeight.w600,
-                                          color: AppColors.mutedSlate,
-                                          height: 1.15,
-                                        ),
-                                      ),
-                                      Text(
-                                        '${nextToggleInSeconds}s',
-                                        style: AppTextStyles.telemetryNum(
-                                          fontSize: 18,
-                                          color: AppColors.onSurface,
-                                        ),
-                                      ),
-                                      Text(
-                                        strings.cycleLabel,
-                                        style: AppTextStyles.subtitle(
-                                          language: state.language,
-                                          fontSize: 9.5,
-                                          fontWeight: FontWeight.w700,
-                                          color: AppColors.slateText,
-                                          height: 1.15,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
+                                      ? AppColors.warningDarkRed
+                                      : AppColors.activeGreenDark,
                                 ),
                               ),
-                            ),
-                          ],
+                            ],
+                          ),
                         ),
                       ),
                     ],
                   ),
 
+                  const SizedBox(height: 10),
+
+                  // Full-Width Motor Video Stage
+                  AutoMotorVideoStage(
+                    isRunning: isRunning,
+                  ),
+
                   const SizedBox(height: 12),
 
-                  // 4 Telemetry Metric Tiles (Real ElectricalState values — single source of truth)
+                  // Clean & Simple Analytical Metric Cards
                   Row(
                     children: [
                       Expanded(
                         child: _TelemetryTile(
-                          bgColor: const Color(0xFFFFFBEB),
-                          borderColor: const Color(0xFFFDE68A),
+                          bgColor: AppColors.surfaceContainerLow,
+                          borderColor: AppColors.borderLight,
                           iconBg: const Color(0xFFFEF3C7),
                           iconColor: AppColors.alertAmberDark,
                           icon: Icons.bolt_rounded,
                           label: strings.voltageLabel,
                           value: '${_avgVoltage.round()}V',
-                          sub: isPowerCut
-                              ? strings.cutOffLabel
-                              : strings.avgPerPhaseLabel,
+                          sub: isPowerCut ? strings.cutOffLabel : '3-Phase',
                         ),
                       ),
-                      const SizedBox(width: 7),
+                      const SizedBox(width: 6),
                       Expanded(
                         child: _TelemetryTile(
-                          bgColor: const Color(0xFFECFDF5),
-                          borderColor: const Color(0xFFA7F3D0),
+                          bgColor: AppColors.surfaceContainerLow,
+                          borderColor: AppColors.borderLight,
                           iconBg: const Color(0xFFD1FAE5),
                           iconColor: AppColors.activeGreenDark,
                           icon: Icons.show_chart_rounded,
                           label: strings.currentLabel,
-                          value: '${currentAmps.toStringAsFixed(1)} A',
-                          sub: strings.loadPctLabel((loadPct * 100).round()),
-                          barProgress: loadPct,
+                          value: '${currentAmps.toStringAsFixed(1)}A',
+                          sub: '${(loadPct * 100).round()}% load',
                         ),
                       ),
-                      const SizedBox(width: 7),
+                      const SizedBox(width: 6),
                       Expanded(
                         child: _TelemetryTile(
-                          bgColor: const Color(0xFFEFF6FF),
-                          borderColor: const Color(0xFFBFDBFE),
+                          bgColor: AppColors.surfaceContainerLow,
+                          borderColor: AppColors.borderLight,
                           iconBg: const Color(0xFFDBEAFE),
                           iconColor: AppColors.infoBlue,
                           icon: Icons.waves_rounded,
                           label: strings.freqLabel,
-                          value: freqHz.toStringAsFixed(1),
+                          value: freqHz.toStringAsFixed(0),
                           sub: 'Hz',
                         ),
                       ),
-                      const SizedBox(width: 7),
+                      const SizedBox(width: 6),
                       Expanded(
                         child: _TelemetryTile(
-                          bgColor: const Color(0xFFFEF2F2),
-                          borderColor: const Color(0xFFFECACA),
+                          bgColor: AppColors.surfaceContainerLow,
+                          borderColor: AppColors.borderLight,
                           iconBg: const Color(0xFFFEE2E2),
                           iconColor: AppColors.primary,
                           icon: Icons.thermostat_rounded,
@@ -516,7 +460,7 @@ class HomeDashboardScreen extends StatelessWidget {
 
                   const SizedBox(height: 12),
 
-                  // 4 Tactile Control Action Buttons
+                  // Only Start & Stop Control Buttons
                   Row(
                     children: [
                       Expanded(
@@ -528,7 +472,7 @@ class HomeDashboardScreen extends StatelessWidget {
                           onTap: () => onMotorToggle(true),
                         ),
                       ),
-                      const SizedBox(width: 7),
+                      const SizedBox(width: 10),
                       Expanded(
                         child: _ControlActionBtn(
                           label: strings.stopBtn,
@@ -536,29 +480,6 @@ class HomeDashboardScreen extends StatelessWidget {
                           bgColor: AppColors.warningRed,
                           fgColor: Colors.white,
                           onTap: () => onMotorToggle(false),
-                        ),
-                      ),
-                      const SizedBox(width: 7),
-                      Expanded(
-                        child: _ControlActionBtn(
-                          label: state.language == AppLanguage.english
-                              ? 'Timer'
-                              : 'टाइमर',
-                          icon: Icons.schedule_rounded,
-                          bgColor: AppColors.infoBlue,
-                          fgColor: Colors.white,
-                          onTap: () => onNavigateTab(2),
-                        ),
-                      ),
-                      const SizedBox(width: 7),
-                      Expanded(
-                        child: _ControlActionBtn(
-                          label: strings.resetFaultBtn,
-                          icon: Icons.refresh_rounded,
-                          bgColor: AppColors.surfaceContainer,
-                          fgColor: AppColors.headingSlate,
-                          borderColor: AppColors.borderLight,
-                          onTap: onResetFault,
                         ),
                       ),
                     ],
@@ -709,98 +630,6 @@ class HomeDashboardScreen extends StatelessWidget {
             ),
 
             const SizedBox(height: 14),
-
-            // 4. Quick Commands Horizontal Bar (preserved)
-            QuickCommandsBar(
-              language: state.language,
-              onMotorToggle: onMotorToggle,
-              onQueryCommand: onQuickQuery,
-            ),
-
-            const SizedBox(height: 14),
-
-            // 5. Latest Voice/Assistant Reply Bubble
-            if (userTranscript.isNotEmpty || assistantReply.isNotEmpty) ...[
-              Container(
-                padding: const EdgeInsets.all(14),
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(20),
-                  border: Border.all(color: AppColors.borderLight),
-                  boxShadow: [
-                    BoxShadow(
-                      color: AppColors.darkSlate.withValues(alpha: 0.04),
-                      blurRadius: 10,
-                      offset: const Offset(0, 3),
-                    ),
-                  ],
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    if (userTranscript.isNotEmpty)
-                      Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Container(
-                            padding: const EdgeInsets.all(5),
-                            decoration: const BoxDecoration(
-                              color: AppColors.primaryFixed,
-                              shape: BoxShape.circle,
-                            ),
-                            child: const Icon(
-                              Icons.mic_rounded,
-                              size: 13,
-                              color: AppColors.primary,
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: Text(
-                              '"$userTranscript"',
-                              style: AppTextStyles.bodyMd.copyWith(
-                                fontWeight: FontWeight.w700,
-                                color: AppColors.onSurface,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    if (userTranscript.isNotEmpty && assistantReply.isNotEmpty)
-                      const SizedBox(height: 8),
-                    if (assistantReply.isNotEmpty)
-                      Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Container(
-                            padding: const EdgeInsets.all(5),
-                            decoration: const BoxDecoration(
-                              color: AppColors.activeGreenLight,
-                              shape: BoxShape.circle,
-                            ),
-                            child: const Icon(
-                              Icons.smart_toy_rounded,
-                              size: 13,
-                              color: AppColors.activeGreenDark,
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: Text(
-                              assistantReply,
-                              style: AppTextStyles.bodyMd.copyWith(
-                                fontSize: 13,
-                                color: AppColors.headingSlate,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 14),
-            ],
 
             // 6. QUICK MANAGEMENT 2x2 Image-Overlay Grid
             Padding(
