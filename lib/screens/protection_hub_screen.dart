@@ -32,12 +32,12 @@ class ProtectionHubScreen extends StatelessWidget {
       backgroundColor: AppColors.surface,
       body: Column(
         children: [
-          // Red Gradient Protection Hub Header
+          // Dark-Blue Gradient Protection Hub Header
           Container(
             width: double.infinity,
             decoration: const BoxDecoration(
               gradient: LinearGradient(
-                colors: [AppColors.primary, AppColors.primaryDark],
+                colors: [Color(0xFF0D2B52), Color(0xFF081D38)],
                 begin: Alignment.topLeft,
                 end: Alignment.bottomRight,
               ),

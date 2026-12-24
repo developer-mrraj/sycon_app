@@ -232,13 +232,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   spacing: 6,
                   children: [
                     ActionChip(
-                      label: const Text('Render Cloud (onrender.com)',
+                      label: const Text('LAN (192.168.1.6:8080)',
                           style: TextStyle(fontSize: 11)),
                       onPressed: () {
-                        _urlController.text =
-                            'https://smart-motor-assistant.onrender.com';
-                        widget.onBaseUrlChanged(
-                            'https://smart-motor-assistant.onrender.com');
+                        _urlController.text = 'http://192.168.1.6:8080';
+                        widget.onBaseUrlChanged('http://192.168.1.6:8080');
                       },
                     ),
                     ActionChip(

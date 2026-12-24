@@ -1247,6 +1247,17 @@ class AppStrings {
     }
   }
 
+  String get powerOnLabel {
+    switch (language) {
+      case AppLanguage.marathi:
+        return 'वीज चालू';
+      case AppLanguage.hindi:
+        return 'बिजली चालू';
+      case AppLanguage.english:
+        return 'POWER ON';
+    }
+  }
+
   String get voltageLabel {
     switch (language) {
       case AppLanguage.marathi:
