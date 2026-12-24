@@ -904,12 +904,23 @@ class MotorProvider extends ChangeNotifier {
   static String minimizeReply(String text, AppLanguage lang) {
     var cleaned = text.trim();
 
-    // Strip any debug markers and robotic simulation strings
-    cleaned = cleaned.replaceAll('(MISSING)', '');
-    cleaned = cleaned.replaceAll('(NORMAL)', '');
-    cleaned = cleaned.replaceAll('(LOW)', '');
-    cleaned = cleaned.replaceAll('(HIGH)', '');
-    cleaned = cleaned.replaceAll('(ZERO)', '');
+    // Strip Markdown formatting (**bold**, * bullets, # headings, `code`)
+    cleaned = cleaned.replaceAll('**', '');
+    cleaned = cleaned.replaceAll('__', '');
+    cleaned = cleaned.replaceAll('`', '');
+    cleaned = cleaned.replaceAll(RegExp(r'^#{1,6}\s*', multiLine: true), '');
+    cleaned = cleaned.replaceAll(RegExp(r'(^|\s)[*\-•]\s+'), ', ');
+    cleaned = cleaned.replaceAll('*', '');
+    cleaned = cleaned.replaceAll(RegExp(r'\r?\n+'), ', ');
+    cleaned = cleaned.replaceAll(RegExp(r':\s*,'), ':');
+    cleaned = cleaned.replaceAll(RegExp(r',\s*,+'), ', ');
+    cleaned = cleaned.replaceAll(RegExp(r'^\s*,\s*'), '');
+
+    // Strip English boolean/debug parentheticals
+    cleaned = cleaned.replaceAll(
+      RegExp(r'\s*\((?:False|True|ON|OFF|Normal|MISSING|NORMAL|LOW|HIGH|ZERO)\)', caseSensitive: false),
+      '',
+    );
     cleaned = cleaned.replaceAll('सिम्युलेशननुसार ', '');
     cleaned = cleaned.replaceAll('सिम्युलेशनमध्ये ', '');
     cleaned = cleaned.replaceAll('सिम्युलेशनमधील ', '');
@@ -979,6 +990,8 @@ class MotorProvider extends ChangeNotifier {
     String text, {
     bool? confirm,
     bool fromVoice = false,
+    bool allowHostRetry = true,
+    bool allowModelRetry = true,
   }) async {
     final trimmed = text.trim();
     if (trimmed.isEmpty) return;
@@ -1006,6 +1019,19 @@ class MotorProvider extends ChangeNotifier {
         commandId: commandId,
         confirm: confirm,
       );
+      if (allowModelRetry &&
+          (response.llmStatus == 'model_unavailable' ||
+              response.assistantReply.contains('model_unavailable'))) {
+        await Future.delayed(const Duration(milliseconds: 400));
+        await sendCommand(
+          trimmed,
+          confirm: confirm,
+          fromVoice: fromVoice,
+          allowHostRetry: allowHostRetry,
+          allowModelRetry: false,
+        );
+        return;
+      }
       final hadMotorRunning = _simulatorState.isMotorRunning;
 
       final minimized = minimizeReply(response.assistantReply, _currentLanguage);
@@ -1029,6 +1055,25 @@ class MotorProvider extends ChangeNotifier {
 
       if (response.llmStatus.isNotEmpty) {
         _llmStatus = response.llmStatus;
+      }
+
+      if (response.electricalState != null) {
+        _electricalState = response.electricalState;
+        _currentScenarioId = response.electricalState!.scenarioId;
+      }
+
+      // Refresh history, settings, and schedules in parallel without blocking TTS
+      unawaited(fetchHistory());
+      if (response.operations.any((op) =>
+          op.tool.contains('voltage') ||
+          op.tool.contains('ampere') ||
+          op.tool.contains('dry_run') ||
+          op.tool.contains('settings'))) {
+        unawaited(fetchElectricalStatus());
+      }
+      if (response.intent == 'SCHEDULE_TIMER' ||
+          response.operations.any((op) => op.tool.contains('schedule'))) {
+        unawaited(fetchSchedules());
       }
 
       // Check if command result triggered a safety shutdown
@@ -1058,31 +1103,21 @@ class MotorProvider extends ChangeNotifier {
                 : 'COMPLETED');
       }
 
-      if (response.electricalState != null) {
-        _electricalState = response.electricalState;
-        _currentScenarioId = response.electricalState!.scenarioId;
-      }
-
       notifyListeners();
-
-      // Refresh audit history, electrical settings, and schedules as needed
-      await fetchHistory();
-      if (response.operations.any((op) =>
-          op.tool.contains('voltage') ||
-          op.tool.contains('ampere') ||
-          op.tool.contains('dry_run') ||
-          op.tool.contains('settings'))) {
-        await fetchElectricalStatus();
-      }
-      if (response.intent == 'SCHEDULE_TIMER' ||
-          response.operations.any((op) => op.tool.contains('schedule'))) {
-        await fetchSchedules();
-      }
 
       if (fromVoice && needsFollowUpListen) {
         await startVoiceListening();
       }
     } catch (e) {
+      if (allowHostRetry && await apiClient.tryAutoDiscoverLocalHost()) {
+        await sendCommand(
+          trimmed,
+          confirm: confirm,
+          fromVoice: fromVoice,
+          allowHostRetry: false,
+        );
+        return;
+      }
       _isLoading = false;
       _assistantState = 'idle';
       // Graceful local simulation fallback if backend isn't running yet

@@ -291,9 +291,19 @@ class VoiceService {
     try {
       final cleanText = _cleanTextForSpeech(text, ttsLocale);
 
-      // 1. Use backend ElevenLabs male voice via Go backend
+      // 1. Use backend ElevenLabs male voice via Go backend (with instant cache)
       if (useHumanVoice && cloudTtsFetcher != null) {
-        final mp3Bytes = await cloudTtsFetcher!(cleanText, ttsLocale);
+        final cacheKey = '$ttsLocale|$cleanText';
+        var mp3Bytes = _ttsAudioCache[cacheKey];
+        if (mp3Bytes == null) {
+          mp3Bytes = await cloudTtsFetcher!(cleanText, ttsLocale);
+          if (mp3Bytes != null && mp3Bytes.isNotEmpty) {
+            if (_ttsAudioCache.length >= 40) {
+              _ttsAudioCache.remove(_ttsAudioCache.keys.first);
+            }
+            _ttsAudioCache[cacheKey] = mp3Bytes;
+          }
+        }
         if (mp3Bytes != null && mp3Bytes.isNotEmpty) {
           await stopTts();
           await _audioPlayer.setVolume(1.0);
@@ -324,6 +334,7 @@ class VoiceService {
   }
 
   final Map<String, Map<String, String>?> _maleVoiceCache = {};
+  final Map<String, Uint8List> _ttsAudioCache = {};
 
   Future<bool> _selectMaleVoice(String ttsLocale) async {
     try {
@@ -452,6 +463,9 @@ class VoiceService {
   /// - Replaces separators with natural speech pauses
   String _cleanTextForSpeech(String rawText, String ttsLocale) {
     String text = rawText;
+    final isMr = ttsLocale.startsWith('mr');
+    final isHi = ttsLocale.startsWith('hi');
+
     // Strip emojis
     text = text.replaceAll(
       RegExp(
@@ -461,12 +475,79 @@ class VoiceService {
       '',
     );
 
-    // If speaking Marathi or Hindi, strip English parenthetical translations
-    if (ttsLocale.startsWith('mr') || ttsLocale.startsWith('hi')) {
-      text = text.replaceAll(RegExp(r'\([a-zA-Z0-9\s-]+\)'), '');
-      text = text.replaceAll('·', ',');
-      text = text.replaceAll('/', ' किंवा ');
+    // Strip Markdown characters
+    text = text.replaceAll('**', '');
+    text = text.replaceAll('__', '');
+    text = text.replaceAll('`', '');
+    text = text.replaceAll(RegExp(r'[#*•~|<>{}\[\]]+'), ' ');
+    text = text.replaceAll(RegExp(r'\r?\n+'), ', ');
+
+    // Strip English parentheticals when speaking Marathi or Hindi
+    if (isMr || isHi) {
+      text = text.replaceAll(RegExp(r'\([a-zA-Z0-9\s\-\.]+\)'), '');
     }
+
+    // Convert numeric ranges like 180-250 or 180V–250V into natural words (not "minus")
+    text = text.replaceAllMapped(
+      RegExp(r'([0-9०-९]+(?:\.[0-9०-९]+)?)\s*(?:[VvAa])?\s*[-–—]\s*([0-9०-९]+(?:\.[0-9०-९]+)?)'),
+      (m) => isMr
+          ? '${m.group(1)} ते ${m.group(2)}'
+          : (isHi ? '${m.group(1)} से ${m.group(2)}' : '${m.group(1)} to ${m.group(2)}'),
+    );
+
+    // Convert fractions like 2/3 or 3/3 into natural words (not "slash/divided by")
+    text = text.replaceAllMapped(
+      RegExp(r'([0-9०-९]+)\s*/\s*([0-9०-९]+)'),
+      (m) => isMr
+          ? '${m.group(2)} पैकी ${m.group(1)}'
+          : (isHi
+              ? '${m.group(2)} में से ${m.group(1)}'
+              : '${m.group(1)} out of ${m.group(2)}'),
+    );
+
+    // Convert units and symbols into natural spoken words
+    text = text.replaceAll(
+      RegExp(r'°\s*[Cc]'),
+      isMr ? ' अंश सेल्सिअस' : (isHi ? ' डिग्री सेल्सियस' : ' degrees Celsius'),
+    );
+    text = text.replaceAll(
+      RegExp(r'°\s*[Ff]'),
+      isMr ? ' अंश फॅरेनहाइट' : (isHi ? ' डिग्री फ़ारेनहाइट' : ' degrees Fahrenheit'),
+    );
+    text = text.replaceAll('°', isMr ? ' अंश ' : (isHi ? ' डिग्री ' : ' degrees '));
+    text = text.replaceAll(
+      '%',
+      isMr ? ' टक्के' : (isHi ? ' प्रतिशत' : ' percent'),
+    );
+
+    text = text.replaceAllMapped(
+      RegExp(r'([0-9०-९]+(?:\.[0-9०-९]+)?)\s*V\b'),
+      (m) => isMr
+          ? '${m.group(1)} व्होल्ट'
+          : (isHi ? '${m.group(1)} वोल्ट' : '${m.group(1)} volts'),
+    );
+    text = text.replaceAllMapped(
+      RegExp(r'([0-9०-९]+(?:\.[0-9०-९]+)?)\s*A\b'),
+      (m) => isMr
+          ? '${m.group(1)} अँपिअर'
+          : (isHi ? '${m.group(1)} एम्पीयर' : '${m.group(1)} amps'),
+    );
+    text = text.replaceAllMapped(
+      RegExp(r'([0-9०-९]+(?:\.[0-9०-९]+)?)\s*Hz\b', caseSensitive: false),
+      (m) => (isMr || isHi) ? '${m.group(1)} हर्ट्झ' : '${m.group(1)} hertz',
+    );
+
+    // Remove mathematical operators & separators so TTS never speaks "equals", "minus", "plus", "slash"
+    text = text.replaceAll('=', ' ');
+    text = text.replaceAll('+', ' ');
+    text = text.replaceAll(':', ', ');
+    text = text.replaceAll('·', ', ');
+    text = text.replaceAll('/', isMr ? ' किंवा ' : (isHi ? ' या ' : ' or '));
+    text = text.replaceAll(RegExp(r'\s*[-–—]+\s*'), ', ');
+    text = text.replaceAll(RegExp(r'[()\\^]+'), ' ');
+
+    text = text.replaceAll(RegExp(r',\s*,+'), ', ');
+    text = text.replaceAll(RegExp(r'\s{2,}'), ' ');
     return text.trim();
   }
 }
