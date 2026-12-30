@@ -89,13 +89,13 @@ BEGIN
     BEGIN
         BLOCK "040904e4"
         BEGIN
-            VALUE "CompanyName", "com.example" "\0"
-            VALUE "FileDescription", "motor_frontend" "\0"
+            VALUE "CompanyName", "Universal Controls" "\0"
+            VALUE "FileDescription", "UNICON Agro Smart Motor Control" "\0"
             VALUE "FileVersion", VERSION_AS_STRING "\0"
-            VALUE "InternalName", "motor_frontend" "\0"
-            VALUE "LegalCopyright", "Copyright (C) 2026 com.example. All rights reserved." "\0"
-            VALUE "OriginalFilename", "motor_frontend.exe" "\0"
-            VALUE "ProductName", "motor_frontend" "\0"
+            VALUE "InternalName", "unicon_agro" "\0"
+            VALUE "LegalCopyright", "Copyright (C) 2026 Universal Controls. All rights reserved." "\0"
+            VALUE "OriginalFilename", "unicon_agro.exe" "\0"
+            VALUE "ProductName", "UNICON Agro" "\0"
             VALUE "ProductVersion", VERSION_AS_STRING "\0"
         END
     END

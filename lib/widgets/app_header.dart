@@ -37,7 +37,7 @@ class AppHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final strings = AppStrings.of(language);
-    final title = titleOverride ?? 'SYCON AGRO CONTROLS';
+    final title = titleOverride ?? 'UNICON AGRO CONTROLS';
     final subtitle = subtitleOverride ?? strings.appTitle;
 
     return AnnotatedRegion<SystemUiOverlayStyle>(
@@ -100,7 +100,7 @@ class AppHeader extends StatelessWidget {
                             ],
                           ),
                           child: Image.asset(
-                            'assets/images/sycon-logo.png',
+                            'assets/images/unicon-agro-logo.png',
                             fit: BoxFit.contain,
                             cacheWidth: 180,
                             gaplessPlayback: true,

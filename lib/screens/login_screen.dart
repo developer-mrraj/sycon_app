@@ -333,14 +333,14 @@ class _LoginScreenState extends State<LoginScreen>
                                             ],
                                           ),
                                           child: Image.asset(
-                                            'assets/images/sycon-logo.png',
+                                            'assets/images/unicon-agro-logo.png',
                                             width: 92,
                                             fit: BoxFit.contain,
                                           ),
                                         ),
                                         const SizedBox(height: 10),
                                         const Text(
-                                          'SYCON AGRO CONTROLS',
+                                          'UNICON AGRO CONTROLS',
                                           textAlign: TextAlign.center,
                                           style: TextStyle(
                                             fontSize: 15,
@@ -627,7 +627,7 @@ class _LoginScreenState extends State<LoginScreen>
                         mainAxisSize: MainAxisSize.min,
                         children: [
                           Text(
-                            'SYCON AGRO CONTROLS',
+                            'UNICON AGRO CONTROLS',
                             style: TextStyle(
                               fontSize: 11,
                               fontWeight: FontWeight.w800,
@@ -637,7 +637,7 @@ class _LoginScreenState extends State<LoginScreen>
                           ),
                           const SizedBox(height: 2),
                           const Text(
-                            'Smart Motor Control · Powering Agriculture',
+                            'Universal Controls · Sangli, Maharashtra',
                             style: TextStyle(
                               fontSize: 10.5,
                               fontWeight: FontWeight.w500,

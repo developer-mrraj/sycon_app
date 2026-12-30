@@ -219,7 +219,7 @@ class _AddMotorScreenState extends State<AddMotorScreen> {
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
                                     Text(
-                                      'Link Sycon Controller',
+                                      'Link Unicon Controller',
                                       style: TextStyle(
                                         fontSize: 16,
                                         fontWeight: FontWeight.w800,

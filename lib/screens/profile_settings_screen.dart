@@ -918,7 +918,7 @@ class _ProfileSettingsScreenState extends State<ProfileSettingsScreen> {
 
           const SizedBox(height: 14),
 
-          // 7. Brand Footer Card (matches SYCON profile card)
+          // 7. Brand Footer Card (matches UNICON AGRO profile card)
           Container(
             padding: const EdgeInsets.all(14),
             decoration: BoxDecoration(
@@ -938,7 +938,7 @@ class _ProfileSettingsScreenState extends State<ProfileSettingsScreen> {
                     border: Border.all(color: AppColors.borderLight),
                   ),
                   child: Image.asset(
-                    'assets/images/sycon-logo.png',
+                    'assets/images/unicon-agro-logo.png',
                     fit: BoxFit.contain,
                   ),
                 ),
@@ -948,7 +948,7 @@ class _ProfileSettingsScreenState extends State<ProfileSettingsScreen> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       const Text(
-                        'SYCON AGRO CONTROLS',
+                        'UNICON AGRO CONTROLS',
                         style: TextStyle(
                           fontSize: 12,
                           fontWeight: FontWeight.w900,
@@ -956,7 +956,7 @@ class _ProfileSettingsScreenState extends State<ProfileSettingsScreen> {
                         ),
                       ),
                       Text(
-                        'Smart Motor Control · Go Backend Connected',
+                        'Universal Controls · Sangli, Maharashtra',
                         style: AppTextStyles.labelSm.copyWith(
                           fontSize: 10.5,
                           color: AppColors.slateText,

@@ -294,7 +294,7 @@ class _SplashScreenState extends State<SplashScreen>
                                 ],
                               ),
                               child: Image.asset(
-                                'assets/images/sycon-logo.png',
+                                'assets/images/unicon-agro-logo.png',
                                 width: 158,
                                 fit: BoxFit.contain,
                                 cacheWidth: 380,
@@ -310,7 +310,7 @@ class _SplashScreenState extends State<SplashScreen>
                             const Column(
                               children: [
                                 Text(
-                                  'SYCON AGRO CONTROLS',
+                                  'UNICON AGRO CONTROLS',
                                   textAlign: TextAlign.center,
                                   style: TextStyle(
                                     fontSize: 19,

@@ -992,7 +992,7 @@ class AppStrings {
     }
   }
 
-  // ── 14. SYCON AGRO 5-Tab Navigation & Screens ───────────────────
+  // ── 14. UNICON AGRO 5-Tab Navigation & Screens ───────────────────
   String get navHome {
     switch (language) {
       case AppLanguage.marathi:
@@ -1475,7 +1475,7 @@ class AppStrings {
       case AppLanguage.hindi:
         return 'लॉग आउट करें';
       case AppLanguage.english:
-        return 'Log Out of SYCON AGRO CONTROLS';
+        return 'Log Out of UNICON AGRO CONTROLS';
     }
   }
 

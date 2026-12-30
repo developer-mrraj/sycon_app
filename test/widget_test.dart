@@ -8,7 +8,7 @@ import 'package:motor_frontend/widgets/floating_chatbot_button.dart';
 
 void main() {
   testWidgets(
-      'SYCON 5-tab UI renders in Marathi by default and translates dynamically across languages',
+      'UNICON 5-tab UI renders in Marathi by default and translates dynamically across languages',
       (WidgetTester tester) async {
     tester.view.physicalSize = const Size(1080, 2400);
     tester.view.devicePixelRatio = 2.625;
@@ -22,7 +22,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 200));
 
     // Default Marathi labels
-    expect(find.text('SYCON AGRO CONTROLS'), findsWidgets);
+    expect(find.text('UNICON AGRO CONTROLS'), findsWidgets);
     expect(find.text('स्मार्ट मोटर साहाय्यक'), findsOneWidget);
     expect(find.text('मोटर बंद आहे'), findsOneWidget);
     expect(find.text('होम'), findsOneWidget);
@@ -308,7 +308,7 @@ void main() {
 
     // Splash renders
     expect(find.text('Loading...'), findsOneWidget);
-    expect(find.text('SYCON AGRO CONTROLS'), findsOneWidget);
+    expect(find.text('UNICON AGRO CONTROLS'), findsOneWidget);
 
     // Advance past splash auto-timer
     await tester.pump(const Duration(milliseconds: 2800));

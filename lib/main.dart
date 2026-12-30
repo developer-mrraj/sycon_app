@@ -50,7 +50,7 @@ class SmartMotorApp extends StatelessWidget {
               motorProvider ??
               (MotorProvider(initialLanguage: initialLanguage)..init()),
           child: MaterialApp(
-            title: 'SYCON AGRO CONTROLS · Smart Motor',
+            title: 'UNICON AGRO CONTROLS · Smart Motor',
             debugShowCheckedModeBanner: false,
             theme: ThemeData(
               useMaterial3: true,

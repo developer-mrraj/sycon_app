@@ -1,6 +1,6 @@
 {
-    "name": "motor_frontend",
-    "short_name": "motor_frontend",
+    "name": "UNICON Agro Controls",
+    "short_name": "UNICON Agro",
     "start_url": ".",
     "display": "standalone",
     "background_color": "#0175C2",

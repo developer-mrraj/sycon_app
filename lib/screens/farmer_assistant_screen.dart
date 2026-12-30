@@ -332,7 +332,7 @@ class _FarmerAssistantScreenState extends State<FarmerAssistantScreen>
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             const Text(
-                              'Sycon Kisan Assistant',
+                              'Unicon Kisan Assistant',
                               style: TextStyle(
                                 fontSize: 16,
                                 fontWeight: FontWeight.w800,
